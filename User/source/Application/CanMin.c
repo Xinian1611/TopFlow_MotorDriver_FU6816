@@ -30,7 +30,6 @@
 
 #include <MyProject.h>
 #include <string.h>
-#include "IapApp.h"
 
 /* ==========================================================================
  *  一、工程量换算（与 20261030 的 CanSlave.c 完全一致）
@@ -42,7 +41,7 @@
 
 /* 电流：Q15 -> A。
  * 电流采样链路的满量程 = HW_ADC_REF / (HW_RSHUNT * HW_AMPGAIN)，
- * 本板：4.5V / (0.001Ω * 16) = 281.25A（对应 32767）。 */
+ * 本板：4.5V / (0.001Ω * 16) = 281.25A（对应 32767）。   5.0V / (0.001Ω * 16)… = 312.5A */
 #define CANMIN_I2F(x)   ((float)(x) / 32767.0f * (float)HW_ADC_REF / ((float)HW_RSHUNT * (float)HW_AMPGAIN))
 
 /* 母线电压：Q15 -> V。满量程 = HW_BOARD_VOLT_MAX（由分压电阻决定）。 */
@@ -815,17 +814,8 @@ void CanMin_Poll(void)
         g_canmin_stat.RxFrames++;
         g_canmin_stat.LastId = CanMin.EXTID;    /* 调试：最近一帧 ID */
 
-        /* IAP 帧：29 位扩展帧，ID<=0x7FF（高 21 位为 0） */
-        if ((CanMin.CAN_IDE == IDE_EXT) && ((CanMin.EXTID & 0xFFFFF800UL) == 0))
-        {
-            IAPRxStdFrame((uint16)(CanMin.EXTID & 0x07FF), &CanMin.Data0, CanMin.CAN_DLC);
-        }
-        else
-        {
-            CanMin_MsgParse();                  /* 地址过滤 + 解析指令 */
-        }
+        CanMin_MsgParse();                      /* 地址过滤 + 解析指令 */
     }
-
     /* ---- ② 统计 ---- */
     if (ReadBit(CAN_SR, BUFOV))
     {
@@ -916,6 +906,16 @@ void CanMin_ApplyCmd(void)
     uint8 target_fr;
     int16 speed_abs;
 
+    /* 告警停机联锁期间拒绝起机：避免上位机持续发"起机"导致反复启停。
+       电压/驱动温度回落到回差门限以下后自动放行，无需人工干预。 */
+    if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active ||
+        g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)
+    {
+        g_run_state.is_started       = 0;
+        g_run_state.ref              = 0.0f;
+        g_run_state.reversal_braking = 0;
+    }
+
     /* 起机/停机：直接决定 isCtrlPowOn，MC_Control() 据此走 mcInit / mcStop */
     isCtrlPowOn = g_run_state.is_started;
 
@@ -989,3 +989,199 @@ void CanMin_ApplyCmd(void)
     }
 }
 
+/* ==========================================================================
+ *  对外故障码接口
+ * --------------------------------------------------------------------------
+ *  UD 里这两个函数定义在 CanMain.c，MD 用 CanMin.c 承接。
+ *  AlarmMonitor 在"告警恢复且无 L1 故障"时调 ext_clear_fault()，
+ *  把状态帧 Byte7 的故障字节清成 0xFF。
+ *
+ *  注意：AlarmMonitor 的调用点已有三重保护（见 alarm_update_fault）：
+ *    ① mcFaultSource 有故障时提前 return，不会走到这里；
+ *    ② 只清自己的码，不碰 0x87 通信超时；
+ *    ③ 只在 fault_count == 0 时清。
+ *  所以这里可以安全地无条件写 FAULT_NONE。
+ * ========================================================================== */
+void ext_set_fault(uint8 level, uint8 cod)
+{
+    g_run_state.fault_code = FAULT_BUILD(level, cod);
+}
+
+void ext_clear_fault(void)
+{
+    g_run_state.fault_code = FAULT_NONE;
+}
+
+/* ==========================================================================
+ *  十三、【调试】CAN 观测帧 0x401~0x405（标准帧，DLC=8，大端）
+ * --------------------------------------------------------------------------
+ *  参照 UD 的 can_dbg_task/can_dbg_poll，三处适配：
+ *    ① ID 由 0x101~0x105 改为 0x401~0x405；<=0x7FF 由 CanMin_HwSend 自动
+ *       判为标准帧（本函数内部已按 can_id <= 0x7FF 选 IDE_STD）
+ *    ② 原第 2 页（0x102）是位置环 + MT6701 角度，MD 无此模块，
+ *       改为 CAN 通信统计（收帧/有效指令/发帧/跳过）
+ *    ③ 让路判据用 MD 的 g_canmin_tx_ready，而不是 UD 的 CanMainTxTotal
+ *
+ *  16 位字段一律大端（高字节在前）；标注 +32767 的字段是"有符号量偏移"，
+ *  上位机解析时减 32767 才是真实值。
+ * ========================================================================== */
+#if (CAN_DEBUG_EN == 1)
+
+static uint8  xdata g_dbgDat[CAN_FRAME_DATA_LEN];
+static uint8  xdata g_dbgPage = 0;     /* 0=空闲，1..CAN_DBG_PAGES=当前待发页 */
+static uint16 xdata g_dbgTick = 0;
+
+static void can_dbg_build(uint8 page)
+{
+    uint8  i;
+    uint16 st;
+
+    /* 不用 memset，避免给 CanMin.c 拉进 string.h */
+    for (i = 0; i < CAN_FRAME_DATA_LEN; i++)
+    {
+        g_dbgDat[i] = 0;
+    }
+
+    switch (page)
+    {
+    case 1:     /* 0x401：输入电压 / 母线电流 / 相电流 / 故障码 */
+        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
+                    (uint16)AlarmMonitor_GetInputVoltageCv());              /* B0-1 输入电压 0.01V */
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3],
+                    (uint16)(((int32)mcFocCtrl.mcADCCurrentbus * 100) / I_Value(1.0)));  /* B2-3 母线电流 0.01A */
+        EXT_SET_I16(g_dbgDat[4], g_dbgDat[5],
+                    (int16)((int32)FOC__IQ * 100 / I_Value(1.0)) + 32767);  /* B4-5 相电流 0.01A，+32767 */
+        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
+                    (uint16)g_run_state.fault_code);                        /* B6-7 故障码 0xFF=无 */
+        break;
+
+    case 2:     /* 0x402：CAN 通信统计（替掉 UD 的位置环页）*/
+        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], g_canmin_stat.RxFrames);      /* B0-1 收到帧总数 */
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], g_canmin_stat.RxCmdOk);       /* B2-3 有效指令帧数 */
+        EXT_SET_U16(g_dbgDat[4], g_dbgDat[5], g_canmin_stat.TxFrames);      /* B4-5 已发帧数 */
+        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7], g_canmin_stat.TxSkip);        /* B6-7 因忙跳过次数 */
+        break;
+
+    case 3:     /* 0x403：状态机 / 控制模式 / 实际转速 / 目标转速 */
+        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], (uint16)mcState);             /* B0-1 mcState */
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], (uint16)mcFocCtrl.CtrlMode);  /* B2-3 0=电流环 1=速度环 */
+        EXT_SET_I16(g_dbgDat[4], g_dbgDat[5],
+                    (int16)((float)mcFocCtrl.SpeedFlt / 32767.0f * MOTOR_SPEED_BASE) + 32767);  /* B4-5 rpm，+32767 */
+        EXT_SET_I16(g_dbgDat[6], g_dbgDat[7],
+                    (int16)((float)mcFocCtrl.Ref / 32767.0f * MOTOR_SPEED_BASE) + 32767);       /* B6-7 rpm，+32767 */
+        break;
+
+    case 4:     /* 0x404：NTC 温度 + 配置阈值 + 状态位 */
+        EXT_SET_I16(g_dbgDat[0], g_dbgDat[1], mcFocCtrl.NTCTempNum + 32767);   /* B0-1 实测 0.1℃，+32767 */
+
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3],
+                    (uint16)(TRAN2VALUE(g_motor_cfg->drv_temp_high_alarm) + 32767));  /* B2-3 报警阈值 */
+        EXT_SET_U16(g_dbgDat[4], g_dbgDat[5],
+                    (uint16)(TRAN2VALUE(g_motor_cfg->drv_temp_high_stop) + 32767));   /* B4-5 停机阈值 */
+
+        /* B6-7 状态位：
+         *   bit0 报警激活 / bit1 停机激活 / bit2 NTC过温 / bit3 芯片过温
+         *   bit4 NTC 读数无效 */
+        st = 0;
+        if (g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].alarm_active) { st |= 0x01; }
+        if (g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)  { st |= 0x02; }
+        if (mcFaultSource == FaultNtcOTErr) { st |= 0x04; }
+        if (mcFaultSource == FaultTSD)      { st |= 0x08; }
+        if ((mcFocCtrl.NTCTempNum == NTC_TEMP_ERR) ||
+            (mcFocCtrl.NTCTempNum < -400) || (mcFocCtrl.NTCTempNum > 1500))
+        {
+            st |= 0x10;
+        }
+        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7], st);
+        break;
+
+    case 5:     /* 0x405：故障源 + 运行状态位 + 指令超时计数 + Uq */
+        /* B0-1 峰岹故障源：0=无 1=硬过流 2=软过流 3=过压 4=欠压
+         *      5=缺相 6=堵转 7=NTC过温 8=TSD 9=偏置 10=抱闸 */
+        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], (uint16)mcFaultSource);
+
+        /* B2-3 运行状态位：
+         *   bit0 已起机 / bit1 急停 / bit2 启动闸门关闭
+         *   bit3 电压停机激活 / bit4 电流停机激活 */
+        st = 0;
+        if (g_run_state.is_started) { st |= 0x01; }
+        if (g_run_state.is_estop)   { st |= 0x02; }
+        if (g_runBlocked)           { st |= 0x04; }
+        if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active) { st |= 0x08; }
+        if (g_alarm_monitor.items[ALARM_CURR_HIGH].stop_active) { st |= 0x10; }
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], st);
+
+        /* B4-5 指令超时计数(ms)，累加到 CAN_CMD_TIMEOUT_MS 触发通信超时停机 */
+        EXT_SET_U16(g_dbgDat[4], g_dbgDat[5], g_canmin_cmd_timeout);
+
+        /* B6-7 Q 轴电压滤波值，+32767（看是否饱和）*/
+        EXT_SET_I16(g_dbgDat[6], g_dbgDat[7], mcFocCtrl.UqFlt + 32767);
+        break;
+
+    case 6:     /* 0x406：过压停机诊断 */
+    {
+        uint16 st = 0;
+
+        /* B0-1：停机确认计数（每 1ms +1，到 timeout 置位；被清零说明条件不连续）*/
+        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
+                    g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_cnt);
+
+        /* B2-3：状态位 */
+        if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active)  { st |= 0x01; }
+        if (g_alarm_monitor.items[ALARM_VOLT_HIGH].alarm_active) { st |= 0x02; }
+        if (isCtrlPowOn)                                          { st |= 0x04; }
+        if (g_run_state.is_started)                               { st |= 0x08; }
+        if (g_runBlocked)                                         { st |= 0x10; }
+        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], st);
+
+        /* B4-5：停机阈值（0.01V） */
+        EXT_SET_U16(g_dbgDat[4], g_dbgDat[5],
+                    (uint16)TRAN2VALUE(g_motor_cfg->volt_high_stop));
+
+        /* B6-7：当前电压（0.01V），与 0x401 的 M_Volt 同源 */
+        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
+                    AlarmMonitor_GetInputVoltageCv());
+        break;
+    }
+
+    default:
+        break;
+    }
+}
+
+/* 1ms：计时，到点开一轮。上一轮没发完不重开，避免堆积 */
+void can_dbg_task(void)
+{
+    if (g_dbgPage != 0) return;
+    if (++g_dbgTick >= CAN_DEBUG_PERIOD_MS)
+    {
+        g_dbgTick = 0;
+        g_dbgPage = 1;
+    }
+}
+
+/* 1ms：发一帧，绝不阻塞 */
+void can_dbg_poll(void)
+{
+    if (g_dbgPage == 0) return;
+
+    /* 让路判据：直接问硬件发完没有。
+       不能用 g_canmin_tx_ready —— 那个标志只在 CanMin_Send() 内部刷新，
+       而 CanMin_Send() 每 100ms 才被状态帧调用一次，平时恒为 0。 */
+    if (!ReadBit(CAN_SR, TXSUC)) return;        /* 上一帧还没发完 */
+    if (ReadBit(CAN_SR, TXING)) return;         /* 硬件正在发 */
+
+    can_dbg_build(g_dbgPage);
+
+    /* 只有真正提交成功才推进页号；失败了下一拍重试同一页，不丢帧 */
+    if (CanMin_HwSend((uint32)(CAN_DBG_ID0 + (g_dbgPage - 1)), g_dbgDat, CAN_FRAME_DATA_LEN))
+    {
+        g_dbgPage++;
+        if (g_dbgPage > CAN_DBG_PAGES)
+        {
+            g_dbgPage = 0;
+        }
+    }
+}
+
+#endif /* CAN_DEBUG_EN == 1 */

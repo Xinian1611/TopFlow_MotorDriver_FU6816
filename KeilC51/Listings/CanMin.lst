@@ -1,11 +1,11 @@
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 1   
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 1   
 
 
 C51 COMPILER V9.60.7.0, COMPILATION OF MODULE CANMIN
 OBJECT MODULE PLACED IN .\Output\CanMin.obj
 COMPILER INVOKED BY: D:\Software\keil\C51\BIN\C51.EXE ..\User\source\Application\CanMin.c LARGE OMF2 OPTIMIZE(8,SPEED) B
-                    -ROWSE INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) NOINTVECTOR
-                    - DEBUG PRINT(.\Listings\CanMin.lst) TABS(2) OBJECT(.\Output\CanMin.obj)
+                    -ROWSE INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) DEBUG PRINT
+                    -(.\Listings\CanMin.lst) TABS(2) OBJECT(.\Output\CanMin.obj)
 
 line level    source
 
@@ -41,924 +41,924 @@ line level    source
   30          
   31          #include <MyProject.h>
   32          #include <string.h>
-  33          #include "IapApp.h"
-  34          
-  35          /* ==========================================================================
-  36           *  一、工程量换算（与 20261030 的 CanSlave.c 完全一致）
-  37           * ========================================================================== */
-  38          /* 速度：Q15 -> rpm。
-  39           * mcFocCtrl.SpeedFlt 是 Q15（32767 对应 MOTOR_SPEED_BASE = 4096rpm），
-  40           * 除以 32767 再乘基准，就是实际转速。 */
-  41          #define CANMIN_S2F(x)   ((float)(x) / 32767.0f * MOTOR_SPEED_BASE)
-  42          
-  43          /* 电流：Q15 -> A。
-  44           * 电流采样链路的满量程 = HW_ADC_REF / (HW_RSHUNT * HW_AMPGAIN)，
-  45           * 本板：4.5V / (0.001Ω * 16) = 281.25A（对应 32767）。 */
-  46          #define CANMIN_I2F(x)   ((float)(x) / 32767.0f * (float)HW_ADC_REF / ((float)HW_RSHUNT * (float)HW_AMPGAIN
+  33          
+  34          /* ==========================================================================
+  35           *  一、工程量换算（与 20261030 的 CanSlave.c 完全一致）
+  36           * ========================================================================== */
+  37          /* 速度：Q15 -> rpm。
+  38           * mcFocCtrl.SpeedFlt 是 Q15（32767 对应 MOTOR_SPEED_BASE = 4096rpm），
+  39           * 除以 32767 再乘基准，就是实际转速。 */
+  40          #define CANMIN_S2F(x)   ((float)(x) / 32767.0f * MOTOR_SPEED_BASE)
+  41          
+  42          /* 电流：Q15 -> A。
+  43           * 电流采样链路的满量程 = HW_ADC_REF / (HW_RSHUNT * HW_AMPGAIN)，
+  44           * 本板：4.5V / (0.001Ω * 16) = 281.25A（对应 32767）。   5.0V / (0.001Ω * 16)… = 312.5A */
+  45          #define CANMIN_I2F(x)   ((float)(x) / 32767.0f * (float)HW_ADC_REF / ((float)HW_RSHUNT * (float)HW_AMPGAIN
              -))
-  47          
-  48          /* 母线电压：Q15 -> V。满量程 = HW_BOARD_VOLT_MAX（由分压电阻决定）。 */
-  49          #define CANMIN_U2F(x)   ((float)(x) / 32767.0f * (float)HW_BOARD_VOLT_MAX)
-  50          
-  51          /* ==========================================================================
-  52           *  二、全局变量
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 2   
+  46          
+  47          /* 母线电压：Q15 -> V。满量程 = HW_BOARD_VOLT_MAX（由分压电阻决定）。 */
+  48          #define CANMIN_U2F(x)   ((float)(x) / 32767.0f * (float)HW_BOARD_VOLT_MAX)
+  49          
+  50          /* ==========================================================================
+  51           *  二、全局变量
+  52           * ========================================================================== */
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 2   
 
-  53           * ========================================================================== */
-  54          
-  55          /* 电机运行状态：CAN 指令解析后写这里，CanMin_ApplyCmd() 读这里。
-  56           * 字段与 20261030 的 MotorUserControl.h 完全一致，可以直接对照。 */
-  57          MotorRunState_t xdata g_run_state;
-  58          
-  59          /* 通信统计：Keil Watch 里展开 g_canmin_stat 就能看到通信是否正常。 */
-  60          CanMinStat_t xdata g_canmin_stat;
-  61          
-  62          /* 当前接收帧 / 待发送帧。
-  63           * 结构体 CAN_Data 来自 CAN.h，字段：
-  64           *   CAN_IDE(0x80=扩展帧) / CAN_RTR / CAN_DLC / EXTID / STDID / Data0~Data7
-  65           * 名字不能叫 Can/CanSend —— 原 CAN.c 里已经定义了，会重复定义。 */
-  66          CAN_Data xdata CanMin;          /* 接收帧 */
-  67          CAN_Data xdata CanMinSend;      /* 发送帧（对应 20261030 的 CanSend） */
-  68          
-  69          /* ==========================================================================
-  70           *  三、模块内部状态
-  71           * ========================================================================== */
-  72          
-  73          /* 状态帧周期计数：每 1ms +1，到 CAN_STATUS_PERIOD_MS 发一帧。
-  74           * 对应 20261030 CanSlave.c 里的 g_ext_status_cnt。 */
-  75          static uint16 xdata g_canmin_status_cnt;
-  76          
-  77          /* 发送就绪标志：1=可以写发送寄存器；0=上一帧还没发完。
-  78           * 20261030 用 while(!TXSUC) 等，这里用状态机，避免阻塞。 */
-  79          static uint8  xdata g_canmin_tx_ready;
-  80          
-  81          /* 发送等待计时（ms）：g_canmin_tx_ready=0 时累加，超过 CAN_TX_TIMEOUT_MS 强制重发 */
-  82          static uint16 xdata g_canmin_tx_wait;
-  83          
-  84          /* bus-off 边沿检测：只在“进入”bus-off 时计一次数 */
-  85          static uint8  xdata g_canmin_busoff_seen;
-  86          
-  87          /* bus-off 重试计时(ms)：恢复一次后若还没退出，间隔 10ms 再试 */
-  88          static uint16 xdata g_canmin_busoff_ms;
-  89          
-  90          #if (CAN_CMD_TIMEOUT_MS > 0)
-  91          /* 指令超时计数：超过 CAN_CMD_TIMEOUT_MS 没收到有效指令就自动停机 */
-  92          static uint16 xdata g_canmin_cmd_timeout;
-  93          #endif
-  94          
-  95          /* 前置声明：
-  96           * CanMin_MsgParse() 在下面第 229 行左右会调用 CanMin_ProcessCmd()，
-  97           * 而它的定义在后面。C51 看不到原型时会先把这次调用当成“隐式 int 函数”，
-  98           * 等后面真正定义时报 C231 redefinition。这里先声明一次即可。 */
-  99          static void CanMin_ProcessCmd(void);
- 100          
- 101          /* ==========================================================================
- 102           *  四、接收：把当前 FIFO 里最老的一帧读进 CanMin
- 103           * --------------------------------------------------------------------------
- 104           *  这是 20261030 的 CAN_Read() 去掉环形缓冲后的版本，读法逐字节一致：
- 105           *    - CAN_CR2[RDPTR1:RDPTR0] 指示当前该读哪个接收缓冲（RX0/RX1/RX2）
- 106           *    - 每个缓冲有 控制寄存器(IDE/RTR/DLC) + 4 个 ID 字节 + 8 个数据字节
- 107           *    - 扩展帧 ID 重组：ID0<<21 | ID1<<13 | ID2<<5 | ID3>>3
- 108           *    - 标准帧 ID 重组：ID0<<3 | ID1>>5
- 109           *  读完由调用者置 CAN_CR1.BUFRLS 释放该缓冲。
- 110           * ========================================================================== */
- 111          static void CanMin_ReadFrame(void)
- 112          {
- 113   1          uint8 rdptr;
- 114   1      
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 3   
+  53          
+  54          /* 电机运行状态：CAN 指令解析后写这里，CanMin_ApplyCmd() 读这里。
+  55           * 字段与 20261030 的 MotorUserControl.h 完全一致，可以直接对照。 */
+  56          MotorRunState_t xdata g_run_state;
+  57          
+  58          /* 通信统计：Keil Watch 里展开 g_canmin_stat 就能看到通信是否正常。 */
+  59          CanMinStat_t xdata g_canmin_stat;
+  60          
+  61          /* 当前接收帧 / 待发送帧。
+  62           * 结构体 CAN_Data 来自 CAN.h，字段：
+  63           *   CAN_IDE(0x80=扩展帧) / CAN_RTR / CAN_DLC / EXTID / STDID / Data0~Data7
+  64           * 名字不能叫 Can/CanSend —— 原 CAN.c 里已经定义了，会重复定义。 */
+  65          CAN_Data xdata CanMin;          /* 接收帧 */
+  66          CAN_Data xdata CanMinSend;      /* 发送帧（对应 20261030 的 CanSend） */
+  67          
+  68          /* ==========================================================================
+  69           *  三、模块内部状态
+  70           * ========================================================================== */
+  71          
+  72          /* 状态帧周期计数：每 1ms +1，到 CAN_STATUS_PERIOD_MS 发一帧。
+  73           * 对应 20261030 CanSlave.c 里的 g_ext_status_cnt。 */
+  74          static uint16 xdata g_canmin_status_cnt;
+  75          
+  76          /* 发送就绪标志：1=可以写发送寄存器；0=上一帧还没发完。
+  77           * 20261030 用 while(!TXSUC) 等，这里用状态机，避免阻塞。 */
+  78          static uint8  xdata g_canmin_tx_ready;
+  79          
+  80          /* 发送等待计时（ms）：g_canmin_tx_ready=0 时累加，超过 CAN_TX_TIMEOUT_MS 强制重发 */
+  81          static uint16 xdata g_canmin_tx_wait;
+  82          
+  83          /* bus-off 边沿检测：只在“进入”bus-off 时计一次数 */
+  84          static uint8  xdata g_canmin_busoff_seen;
+  85          
+  86          /* bus-off 重试计时(ms)：恢复一次后若还没退出，间隔 10ms 再试 */
+  87          static uint16 xdata g_canmin_busoff_ms;
+  88          
+  89          #if (CAN_CMD_TIMEOUT_MS > 0)
+  90          /* 指令超时计数：超过 CAN_CMD_TIMEOUT_MS 没收到有效指令就自动停机 */
+  91          static uint16 xdata g_canmin_cmd_timeout;
+  92          #endif
+  93          
+  94          /* 前置声明：
+  95           * CanMin_MsgParse() 在下面第 229 行左右会调用 CanMin_ProcessCmd()，
+  96           * 而它的定义在后面。C51 看不到原型时会先把这次调用当成“隐式 int 函数”，
+  97           * 等后面真正定义时报 C231 redefinition。这里先声明一次即可。 */
+  98          static void CanMin_ProcessCmd(void);
+  99          
+ 100          /* ==========================================================================
+ 101           *  四、接收：把当前 FIFO 里最老的一帧读进 CanMin
+ 102           * --------------------------------------------------------------------------
+ 103           *  这是 20261030 的 CAN_Read() 去掉环形缓冲后的版本，读法逐字节一致：
+ 104           *    - CAN_CR2[RDPTR1:RDPTR0] 指示当前该读哪个接收缓冲（RX0/RX1/RX2）
+ 105           *    - 每个缓冲有 控制寄存器(IDE/RTR/DLC) + 4 个 ID 字节 + 8 个数据字节
+ 106           *    - 扩展帧 ID 重组：ID0<<21 | ID1<<13 | ID2<<5 | ID3>>3
+ 107           *    - 标准帧 ID 重组：ID0<<3 | ID1>>5
+ 108           *  读完由调用者置 CAN_CR1.BUFRLS 释放该缓冲。
+ 109           * ========================================================================== */
+ 110          static void CanMin_ReadFrame(void)
+ 111          {
+ 112   1          uint8 rdptr;
+ 113   1      
+ 114   1          /* 读指针：0x00=RX0, 0x40=RX1, 0x80=RX2 */
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 3   
 
- 115   1          /* 读指针：0x00=RX0, 0x40=RX1, 0x80=RX2 */
- 116   1          rdptr = CAN_CR2 & (RDPTR1 | RDPTR0);
- 117   1      
- 118   1          switch (rdptr)
- 119   1          {
- 120   2              /* ---------------------------- 接收缓冲 0 ---------------------------- */
- 121   2              case (0 | 0):
- 122   2                  CanMin.CAN_IDE = (CAN_RX0CR & 0x80);      /* 0x80=扩展帧，0=标准帧 */
- 123   2                  CanMin.CAN_RTR = (CAN_RX0CR & 0x40);      /* 0x40=远程帧 */
- 124   2                  CanMin.CAN_DLC = (CAN_RX0CR & 0x0F);      /* 数据长度 0~8 */
- 125   2      
- 126   2                  if (CanMin.CAN_IDE)
- 127   2                  {
- 128   3                      CanMin.EXTID  = 0;
- 129   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID0 << 21);
- 130   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID1 << 13);
- 131   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID2 << 5);
- 132   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID3 >> 3);
- 133   3                  }
- 134   2                  else
- 135   2                  {
- 136   3                      CanMin.STDID  = 0;
- 137   3                      CanMin.STDID |= ((uint32)CAN_RX0ID0 << 3);
- 138   3                      CanMin.STDID |= (uint32)(CAN_RX0ID1 >> 5);
- 139   3                  }
- 140   2      
- 141   2                  CanMin.Data0 = CAN_RX0DR0;
- 142   2                  CanMin.Data1 = CAN_RX0DR1;
- 143   2                  CanMin.Data2 = CAN_RX0DR2;
- 144   2                  CanMin.Data3 = CAN_RX0DR3;
- 145   2                  CanMin.Data4 = CAN_RX0DR4;
- 146   2                  CanMin.Data5 = CAN_RX0DR5;
- 147   2                  CanMin.Data6 = CAN_RX0DR6;
- 148   2                  CanMin.Data7 = CAN_RX0DR7;
- 149   2                  break;
- 150   2      
- 151   2              /* ---------------------------- 接收缓冲 1 ---------------------------- */
- 152   2              case RDPTR0:
- 153   2                  CanMin.CAN_IDE = (CAN_RX1CR & 0x80);
- 154   2                  CanMin.CAN_RTR = (CAN_RX1CR & 0x40);
- 155   2                  CanMin.CAN_DLC = (CAN_RX1CR & 0x0F);
- 156   2      
- 157   2                  if (CanMin.CAN_IDE)
- 158   2                  {
- 159   3                      CanMin.EXTID  = 0;
- 160   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID0 << 21);
- 161   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID1 << 13);
- 162   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID2 << 5);
- 163   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID3 >> 3);
- 164   3                  }
- 165   2                  else
- 166   2                  {
- 167   3                      CanMin.STDID  = 0;
- 168   3                      CanMin.STDID |= ((uint32)CAN_RX1ID0 << 3);
- 169   3                      CanMin.STDID |= (uint32)(CAN_RX1ID1 >> 5);
- 170   3                  }
- 171   2      
- 172   2                  CanMin.Data0 = CAN_RX1DR0;
- 173   2                  CanMin.Data1 = CAN_RX1DR1;
- 174   2                  CanMin.Data2 = CAN_RX1DR2;
- 175   2                  CanMin.Data3 = CAN_RX1DR3;
- 176   2                  CanMin.Data4 = CAN_RX1DR4;
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 4   
+ 115   1          rdptr = CAN_CR2 & (RDPTR1 | RDPTR0);
+ 116   1      
+ 117   1          switch (rdptr)
+ 118   1          {
+ 119   2              /* ---------------------------- 接收缓冲 0 ---------------------------- */
+ 120   2              case (0 | 0):
+ 121   2                  CanMin.CAN_IDE = (CAN_RX0CR & 0x80);      /* 0x80=扩展帧，0=标准帧 */
+ 122   2                  CanMin.CAN_RTR = (CAN_RX0CR & 0x40);      /* 0x40=远程帧 */
+ 123   2                  CanMin.CAN_DLC = (CAN_RX0CR & 0x0F);      /* 数据长度 0~8 */
+ 124   2      
+ 125   2                  if (CanMin.CAN_IDE)
+ 126   2                  {
+ 127   3                      CanMin.EXTID  = 0;
+ 128   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID0 << 21);
+ 129   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID1 << 13);
+ 130   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID2 << 5);
+ 131   3                      CanMin.EXTID |= ((uint32)CAN_RX0ID3 >> 3);
+ 132   3                  }
+ 133   2                  else
+ 134   2                  {
+ 135   3                      CanMin.STDID  = 0;
+ 136   3                      CanMin.STDID |= ((uint32)CAN_RX0ID0 << 3);
+ 137   3                      CanMin.STDID |= (uint32)(CAN_RX0ID1 >> 5);
+ 138   3                  }
+ 139   2      
+ 140   2                  CanMin.Data0 = CAN_RX0DR0;
+ 141   2                  CanMin.Data1 = CAN_RX0DR1;
+ 142   2                  CanMin.Data2 = CAN_RX0DR2;
+ 143   2                  CanMin.Data3 = CAN_RX0DR3;
+ 144   2                  CanMin.Data4 = CAN_RX0DR4;
+ 145   2                  CanMin.Data5 = CAN_RX0DR5;
+ 146   2                  CanMin.Data6 = CAN_RX0DR6;
+ 147   2                  CanMin.Data7 = CAN_RX0DR7;
+ 148   2                  break;
+ 149   2      
+ 150   2              /* ---------------------------- 接收缓冲 1 ---------------------------- */
+ 151   2              case RDPTR0:
+ 152   2                  CanMin.CAN_IDE = (CAN_RX1CR & 0x80);
+ 153   2                  CanMin.CAN_RTR = (CAN_RX1CR & 0x40);
+ 154   2                  CanMin.CAN_DLC = (CAN_RX1CR & 0x0F);
+ 155   2      
+ 156   2                  if (CanMin.CAN_IDE)
+ 157   2                  {
+ 158   3                      CanMin.EXTID  = 0;
+ 159   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID0 << 21);
+ 160   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID1 << 13);
+ 161   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID2 << 5);
+ 162   3                      CanMin.EXTID |= ((uint32)CAN_RX1ID3 >> 3);
+ 163   3                  }
+ 164   2                  else
+ 165   2                  {
+ 166   3                      CanMin.STDID  = 0;
+ 167   3                      CanMin.STDID |= ((uint32)CAN_RX1ID0 << 3);
+ 168   3                      CanMin.STDID |= (uint32)(CAN_RX1ID1 >> 5);
+ 169   3                  }
+ 170   2      
+ 171   2                  CanMin.Data0 = CAN_RX1DR0;
+ 172   2                  CanMin.Data1 = CAN_RX1DR1;
+ 173   2                  CanMin.Data2 = CAN_RX1DR2;
+ 174   2                  CanMin.Data3 = CAN_RX1DR3;
+ 175   2                  CanMin.Data4 = CAN_RX1DR4;
+ 176   2                  CanMin.Data5 = CAN_RX1DR5;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 4   
 
- 177   2                  CanMin.Data5 = CAN_RX1DR5;
- 178   2                  CanMin.Data6 = CAN_RX1DR6;
- 179   2                  CanMin.Data7 = CAN_RX1DR7;
- 180   2                  break;
- 181   2      
- 182   2              /* ---------------------------- 接收缓冲 2 ---------------------------- */
- 183   2              case RDPTR1:
- 184   2                  CanMin.CAN_IDE = (CAN_RX2CR & 0x80);
- 185   2                  CanMin.CAN_RTR = (CAN_RX2CR & 0x40);
- 186   2                  CanMin.CAN_DLC = (CAN_RX2CR & 0x0F);
- 187   2      
- 188   2                  if (CanMin.CAN_IDE)
- 189   2                  {
- 190   3                      CanMin.EXTID  = 0;
- 191   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID0 << 21);
- 192   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID1 << 13);
- 193   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID2 << 5);
- 194   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID3 >> 3);
- 195   3                  }
- 196   2                  else
- 197   2                  {
- 198   3                      CanMin.STDID  = 0;
- 199   3                      CanMin.STDID |= ((uint32)CAN_RX2ID0 << 3);
- 200   3                      CanMin.STDID |= (uint32)(CAN_RX2ID1 >> 5);
- 201   3                  }
- 202   2      
- 203   2                  CanMin.Data0 = CAN_RX2DR0;
- 204   2                  CanMin.Data1 = CAN_RX2DR1;
- 205   2                  CanMin.Data2 = CAN_RX2DR2;
- 206   2                  CanMin.Data3 = CAN_RX2DR3;
- 207   2                  CanMin.Data4 = CAN_RX2DR4;
- 208   2                  CanMin.Data5 = CAN_RX2DR5;
- 209   2                  CanMin.Data6 = CAN_RX2DR6;
- 210   2                  CanMin.Data7 = CAN_RX2DR7;
- 211   2                  break;
- 212   2      
- 213   2              default:
- 214   2                  break;
- 215   2          }
- 216   1      }
- 217          
- 218          /* ==========================================================================
- 219           *  五、报文分发：只认本机指令 ID 和广播 ID
- 220           * --------------------------------------------------------------------------
- 221           *  对应 20261030 的 CAN_MsgParse() + ext_slave_process_rx() 里的地址过滤部分。
- 222           *  这里不做多帧组装（配置报文不用），只处理 8 字节单帧指令。
- 223           * ========================================================================== */
- 224          static void CanMin_MsgParse(void)
- 225          {
- 226   1          /* 只处理扩展帧 */
- 227   1          if (CanMin.CAN_IDE != IDE_EXT)
- 228   1          {
- 229   2              g_canmin_stat.RxOther++;
- 230   2              return;
- 231   2          }
- 232   1      
- 233   1          /* 本机指令帧 0x042CF081 或广播帧 0x042CF001 */
- 234   1          if ((CanMin.EXTID == CAN_CMD_ID) || (CanMin.EXTID == CAN_CMD_ID_BCAST))
- 235   1          {
- 236   2              /* 指令报文固定 8 字节，长度不对直接丢（同 20261030 的 len != 8） */
- 237   2              if (CanMin.CAN_DLC == CAN_FRAME_DATA_LEN)
- 238   2              {
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 5   
+ 177   2                  CanMin.Data6 = CAN_RX1DR6;
+ 178   2                  CanMin.Data7 = CAN_RX1DR7;
+ 179   2                  break;
+ 180   2      
+ 181   2              /* ---------------------------- 接收缓冲 2 ---------------------------- */
+ 182   2              case RDPTR1:
+ 183   2                  CanMin.CAN_IDE = (CAN_RX2CR & 0x80);
+ 184   2                  CanMin.CAN_RTR = (CAN_RX2CR & 0x40);
+ 185   2                  CanMin.CAN_DLC = (CAN_RX2CR & 0x0F);
+ 186   2      
+ 187   2                  if (CanMin.CAN_IDE)
+ 188   2                  {
+ 189   3                      CanMin.EXTID  = 0;
+ 190   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID0 << 21);
+ 191   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID1 << 13);
+ 192   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID2 << 5);
+ 193   3                      CanMin.EXTID |= ((uint32)CAN_RX2ID3 >> 3);
+ 194   3                  }
+ 195   2                  else
+ 196   2                  {
+ 197   3                      CanMin.STDID  = 0;
+ 198   3                      CanMin.STDID |= ((uint32)CAN_RX2ID0 << 3);
+ 199   3                      CanMin.STDID |= (uint32)(CAN_RX2ID1 >> 5);
+ 200   3                  }
+ 201   2      
+ 202   2                  CanMin.Data0 = CAN_RX2DR0;
+ 203   2                  CanMin.Data1 = CAN_RX2DR1;
+ 204   2                  CanMin.Data2 = CAN_RX2DR2;
+ 205   2                  CanMin.Data3 = CAN_RX2DR3;
+ 206   2                  CanMin.Data4 = CAN_RX2DR4;
+ 207   2                  CanMin.Data5 = CAN_RX2DR5;
+ 208   2                  CanMin.Data6 = CAN_RX2DR6;
+ 209   2                  CanMin.Data7 = CAN_RX2DR7;
+ 210   2                  break;
+ 211   2      
+ 212   2              default:
+ 213   2                  break;
+ 214   2          }
+ 215   1      }
+ 216          
+ 217          /* ==========================================================================
+ 218           *  五、报文分发：只认本机指令 ID 和广播 ID
+ 219           * --------------------------------------------------------------------------
+ 220           *  对应 20261030 的 CAN_MsgParse() + ext_slave_process_rx() 里的地址过滤部分。
+ 221           *  这里不做多帧组装（配置报文不用），只处理 8 字节单帧指令。
+ 222           * ========================================================================== */
+ 223          static void CanMin_MsgParse(void)
+ 224          {
+ 225   1          /* 只处理扩展帧 */
+ 226   1          if (CanMin.CAN_IDE != IDE_EXT)
+ 227   1          {
+ 228   2              g_canmin_stat.RxOther++;
+ 229   2              return;
+ 230   2          }
+ 231   1      
+ 232   1          /* 本机指令帧 0x042CF081 或广播帧 0x042CF001 */
+ 233   1          if ((CanMin.EXTID == CAN_CMD_ID) || (CanMin.EXTID == CAN_CMD_ID_BCAST))
+ 234   1          {
+ 235   2              /* 指令报文固定 8 字节，长度不对直接丢（同 20261030 的 len != 8） */
+ 236   2              if (CanMin.CAN_DLC == CAN_FRAME_DATA_LEN)
+ 237   2              {
+ 238   3                  CanMin_ProcessCmd();
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 5   
 
- 239   3                  CanMin_ProcessCmd();
- 240   3              }
- 241   2              else
- 242   2              {
- 243   3                  g_canmin_stat.RxOther++;
- 244   3              }
- 245   2          }
- 246   1          else
- 247   1          {
- 248   2              g_canmin_stat.RxOther++;
- 249   2          }
- 250   1      }
- 251          
- 252          /* ==========================================================================
- 253           *  六、指令解析
- 254           * --------------------------------------------------------------------------
- 255           *  对应 20261030 CanSlave.c 的 ext_process_cmd_message()。
- 256           *  处理顺序（和 20261030 完全一致，顺序不能乱）：
- 257           *      ① 急停（最高优先级，急停帧不再往下处理）
- 258           *      ② 转速模式 + 0%（raw==32767）-> 直接停机
- 259           *      ③ 启停
- 260           *      ④ 工作模式（只认转速模式）
- 261           *      ⑤ 目标值
- 262           * ========================================================================== */
- 263          static void CanMin_ProcessCmd(void)
- 264          {
- 265   1          uint8  dat[CAN_FRAME_DATA_LEN];   /* 先拷成 8 字节数组，方便按协议结构体解析 */
- 266   1          ExtCmdMsg_t *msg;
- 267   1          uint8  ctrl;
- 268   1          uint8  work_mode;
- 269   1          uint8  startstop;
- 270   1          uint8  estop;
- 271   1          uint16 cur_raw;
- 272   1          uint16 speed_raw;
- 273   1      
- 274   1          dat[0] = CanMin.Data0;
- 275   1          dat[1] = CanMin.Data1;
- 276   1          dat[2] = CanMin.Data2;
- 277   1          dat[3] = CanMin.Data3;
- 278   1          dat[4] = CanMin.Data4;
- 279   1          dat[5] = CanMin.Data5;
- 280   1          dat[6] = CanMin.Data6;
- 281   1          dat[7] = CanMin.Data7;
- 282   1      
- 283   1          msg = (ExtCmdMsg_t *)dat;
- 284   1      
- 285   1          /* ---- Byte0: ctrl 位域 ---- */
- 286   1          ctrl      = msg->ctrl.value;
- 287   1          work_mode = EXT_GET_WORKMODE(ctrl);
- 288   1          startstop = EXT_GET_STARTSTOP(ctrl);
- 289   1          estop     = EXT_GET_ESTOP(ctrl);
- 290   1      
- 291   1          /* ---- Byte1-2 / Byte3-4: 目标转速 / 目标电流（大端，零点 32767） ----
- 292   1           * 注意必须按无符号读：正数的 raw 一定 > 32767，用 int16 会变成大负数。 */
- 293   1          speed_raw = EXT_GET_U16(msg->target_speed_hi,   msg->target_speed_lo);
- 294   1          cur_raw   = EXT_GET_U16(msg->target_current_hi, msg->target_current_lo);
- 295   1      
- 296   1          g_canmin_stat.RxCmdOk++;
- 297   1      
- 298   1      #if (CAN_CMD_TIMEOUT_MS > 0)
- 299   1          g_canmin_cmd_timeout = 0;         /* 收到有效指令，清通信超时计数 */
- 300   1      #endif
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 6   
+ 239   3              }
+ 240   2              else
+ 241   2              {
+ 242   3                  g_canmin_stat.RxOther++;
+ 243   3              }
+ 244   2          }
+ 245   1          else
+ 246   1          {
+ 247   2              g_canmin_stat.RxOther++;
+ 248   2          }
+ 249   1      }
+ 250          
+ 251          /* ==========================================================================
+ 252           *  六、指令解析
+ 253           * --------------------------------------------------------------------------
+ 254           *  对应 20261030 CanSlave.c 的 ext_process_cmd_message()。
+ 255           *  处理顺序（和 20261030 完全一致，顺序不能乱）：
+ 256           *      ① 急停（最高优先级，急停帧不再往下处理）
+ 257           *      ② 转速模式 + 0%（raw==32767）-> 直接停机
+ 258           *      ③ 启停
+ 259           *      ④ 工作模式（只认转速模式）
+ 260           *      ⑤ 目标值
+ 261           * ========================================================================== */
+ 262          static void CanMin_ProcessCmd(void)
+ 263          {
+ 264   1          uint8  dat[CAN_FRAME_DATA_LEN];   /* 先拷成 8 字节数组，方便按协议结构体解析 */
+ 265   1          ExtCmdMsg_t *msg;
+ 266   1          uint8  ctrl;
+ 267   1          uint8  work_mode;
+ 268   1          uint8  startstop;
+ 269   1          uint8  estop;
+ 270   1          uint16 cur_raw;
+ 271   1          uint16 speed_raw;
+ 272   1      
+ 273   1          dat[0] = CanMin.Data0;
+ 274   1          dat[1] = CanMin.Data1;
+ 275   1          dat[2] = CanMin.Data2;
+ 276   1          dat[3] = CanMin.Data3;
+ 277   1          dat[4] = CanMin.Data4;
+ 278   1          dat[5] = CanMin.Data5;
+ 279   1          dat[6] = CanMin.Data6;
+ 280   1          dat[7] = CanMin.Data7;
+ 281   1      
+ 282   1          msg = (ExtCmdMsg_t *)dat;
+ 283   1      
+ 284   1          /* ---- Byte0: ctrl 位域 ---- */
+ 285   1          ctrl      = msg->ctrl.value;
+ 286   1          work_mode = EXT_GET_WORKMODE(ctrl);
+ 287   1          startstop = EXT_GET_STARTSTOP(ctrl);
+ 288   1          estop     = EXT_GET_ESTOP(ctrl);
+ 289   1      
+ 290   1          /* ---- Byte1-2 / Byte3-4: 目标转速 / 目标电流（大端，零点 32767） ----
+ 291   1           * 注意必须按无符号读：正数的 raw 一定 > 32767，用 int16 会变成大负数。 */
+ 292   1          speed_raw = EXT_GET_U16(msg->target_speed_hi,   msg->target_speed_lo);
+ 293   1          cur_raw   = EXT_GET_U16(msg->target_current_hi, msg->target_current_lo);
+ 294   1      
+ 295   1          g_canmin_stat.RxCmdOk++;
+ 296   1      
+ 297   1      #if (CAN_CMD_TIMEOUT_MS > 0)
+ 298   1          g_canmin_cmd_timeout = 0;         /* 收到有效指令，清通信超时计数 */
+ 299   1      #endif
+ 300   1          g_run_state.fault_code = FAULT_NONE;   /* 清上一次“通信异常停机”的故障码 */
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 6   
 
- 301   1          g_run_state.fault_code = FAULT_NONE;   /* 清上一次“通信异常停机”的故障码 */
- 302   1      
- 303   1          /* ---- ① 急停：1=急停 2=非急停；0=无操作、3=无效值 -> 保持原状态 ----
- 304   1           * 急停帧不再往下处理启停/给定。 */
- 305   1          if (estop == EXT_ESTOP_ACTIVE)
- 306   1          {
- 307   2              CanMin_SetEstop(1);
- 308   2              return;
- 309   2          }
- 310   1          if (estop == EXT_ESTOP_RELEASE)
- 311   1          {
- 312   2              CanMin_SetEstop(0);
- 313   2          }
- 314   1      
- 315   1          /* ---- ② 转速模式 + 0%(raw == 32767)：直接按停机处理 ----
- 316   1           * 必须放在“起机”之前：否则每个 0% 帧都会先 SetRun(1) 再 SetRun(0)，
- 317   1           * 状态机会抖一下（预充电/预定位跑一半又被拉回停止）。 */
- 318   1          if ((g_run_state.work_mode == EXT_WORK_MODE_SPEED) && (speed_raw == 32767))
- 319   1          {
- 320   2              CanMin_SetRun(0);                       /* 撤给定 + 进 mcStop */
- 321   2              CanMin_SetTarget(cur_raw, speed_raw);   /* 内部把 ref 置 0 */
- 322   2              return;                                 /* 不再走起机流程 */
- 323   2          }
- 324   1      
- 325   1          /* ---- ③ 启停：1=起机 2=停机；0=无操作、3=无效值 -> 保持原状态 ---- */
- 326   1          if (startstop == EXT_STARTSTOP_START)
- 327   1          {
- 328   2              CanMin_SetRun(1);
- 329   2          }
- 330   1          else if (startstop == EXT_STARTSTOP_STOP)
- 331   1          {
- 332   2              CanMin_SetRun(0);
- 333   2          }
- 334   1      
- 335   1          /* ---- ④ 工作模式：最小版只支持转速模式 ----
- 336   1           * 电流模式需要运行时切换 MOTOR_CTRL_MODE，那会改动电机控制结构，
- 337   1           * 所以这里只接受 EXT_WORK_MODE_SPEED，收到 1(电流) 时忽略。 */
- 338   1          if (work_mode == EXT_WORK_MODE_SPEED)
- 339   1          {
- 340   2              CanMin_SetMode(EXT_WORK_MODE_SPEED);
- 341   2          }
- 342   1      
- 343   1          /* ---- ⑤ 目标值 ---- */
- 344   1          CanMin_SetTarget(cur_raw, speed_raw);
- 345   1      }
- 346          
- 347          /* ==========================================================================
- 348           *  七、控制层：对应 20261030 MotorUserControl.c 的 MotorCtrl_SetXxx()
- 349           * ========================================================================== */
- 350          
- 351          /**
- 352           * @brief  设置急停状态
- 353           * @param  state 0=非急停，1=急停
- 354           * @note   急停时把给定清零；解除急停后需要重新发“起机+目标”。
- 355           */
- 356          void CanMin_SetEstop(uint8 state)
- 357          {
- 358   1          g_run_state.is_estop = state;
- 359   1          if (state)
- 360   1          {
- 361   2              g_run_state.ref      = 0;
- 362   2              g_run_state.run_time = 0;
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 7   
+ 301   1      
+ 302   1          /* ---- ① 急停：1=急停 2=非急停；0=无操作、3=无效值 -> 保持原状态 ----
+ 303   1           * 急停帧不再往下处理启停/给定。 */
+ 304   1          if (estop == EXT_ESTOP_ACTIVE)
+ 305   1          {
+ 306   2              CanMin_SetEstop(1);
+ 307   2              return;
+ 308   2          }
+ 309   1          if (estop == EXT_ESTOP_RELEASE)
+ 310   1          {
+ 311   2              CanMin_SetEstop(0);
+ 312   2          }
+ 313   1      
+ 314   1          /* ---- ② 转速模式 + 0%(raw == 32767)：直接按停机处理 ----
+ 315   1           * 必须放在“起机”之前：否则每个 0% 帧都会先 SetRun(1) 再 SetRun(0)，
+ 316   1           * 状态机会抖一下（预充电/预定位跑一半又被拉回停止）。 */
+ 317   1          if ((g_run_state.work_mode == EXT_WORK_MODE_SPEED) && (speed_raw == 32767))
+ 318   1          {
+ 319   2              CanMin_SetRun(0);                       /* 撤给定 + 进 mcStop */
+ 320   2              CanMin_SetTarget(cur_raw, speed_raw);   /* 内部把 ref 置 0 */
+ 321   2              return;                                 /* 不再走起机流程 */
+ 322   2          }
+ 323   1      
+ 324   1          /* ---- ③ 启停：1=起机 2=停机；0=无操作、3=无效值 -> 保持原状态 ---- */
+ 325   1          if (startstop == EXT_STARTSTOP_START)
+ 326   1          {
+ 327   2              CanMin_SetRun(1);
+ 328   2          }
+ 329   1          else if (startstop == EXT_STARTSTOP_STOP)
+ 330   1          {
+ 331   2              CanMin_SetRun(0);
+ 332   2          }
+ 333   1      
+ 334   1          /* ---- ④ 工作模式：最小版只支持转速模式 ----
+ 335   1           * 电流模式需要运行时切换 MOTOR_CTRL_MODE，那会改动电机控制结构，
+ 336   1           * 所以这里只接受 EXT_WORK_MODE_SPEED，收到 1(电流) 时忽略。 */
+ 337   1          if (work_mode == EXT_WORK_MODE_SPEED)
+ 338   1          {
+ 339   2              CanMin_SetMode(EXT_WORK_MODE_SPEED);
+ 340   2          }
+ 341   1      
+ 342   1          /* ---- ⑤ 目标值 ---- */
+ 343   1          CanMin_SetTarget(cur_raw, speed_raw);
+ 344   1      }
+ 345          
+ 346          /* ==========================================================================
+ 347           *  七、控制层：对应 20261030 MotorUserControl.c 的 MotorCtrl_SetXxx()
+ 348           * ========================================================================== */
+ 349          
+ 350          /**
+ 351           * @brief  设置急停状态
+ 352           * @param  state 0=非急停，1=急停
+ 353           * @note   急停时把给定清零；解除急停后需要重新发“起机+目标”。
+ 354           */
+ 355          void CanMin_SetEstop(uint8 state)
+ 356          {
+ 357   1          g_run_state.is_estop = state;
+ 358   1          if (state)
+ 359   1          {
+ 360   2              g_run_state.ref      = 0;
+ 361   2              g_run_state.run_time = 0;
+ 362   2          }
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 7   
 
- 363   2          }
- 364   1      }
- 365          
- 366          /**
- 367           * @brief  设置启停状态
- 368           * @param  state 0=停机，1=起机
- 369           * @note   停机时撤给定（ref=0），再起机必须重新下发速度 —— 与 20261030 一致。
- 370           */
- 371          void CanMin_SetRun(uint8 state)
- 372          {
- 373   1          if (state == g_run_state.is_started)
- 374   1          {
- 375   2              return;
- 376   2          }
- 377   1      
- 378   1          g_run_state.is_started = state;
- 379   1      
- 380   1          if (g_run_state.is_started == 0)
- 381   1          {
- 382   2              g_run_state.run_time         = 0;
- 383   2              g_run_state.ref              = 0.0f;
- 384   2              g_run_state.reversal_braking = 0;
- 385   2          }
- 386   1      }
- 387          
- 388          /**
- 389           * @brief  设置工作模式
- 390           * @param  mode EXT_WORK_MODE_SPEED(2) 或 EXT_WORK_MODE_CURRENT(1)
- 391           * @note   最小版只支持转速模式；电流模式需要改 MOTOR_CTRL_MODE，
- 392           *         会破坏“不改电机控制结构”的约束，所以这里直接忽略。
- 393           */
- 394          void CanMin_SetMode(uint8 mode)
- 395          {
- 396   1          if (mode != EXT_WORK_MODE_SPEED)
- 397   1          {
- 398   2              return;
- 399   2          }
- 400   1      
- 401   1          if (mode == g_run_state.work_mode)
- 402   1          {
- 403   2              return;
- 404   2          }
- 405   1      
- 406   1          g_run_state.work_mode = mode;
- 407   1      }
- 408          
- 409          /**
- 410           * @brief  设置目标值（正数正转，负数反转）
- 411           * @param  current 目标电流：0.01A，32767 = 0A
- 412           * @param  speed   目标转速：0.01%，32767 = 0%，±10000 = ±100%
- 413           * @note   ① 必须按无符号收：正数 raw 一定 >32767，用 int16 会变成大负数；
- 414           *         ② 0% 只表示“目标 0”，停机由启停字段负责（见 CanMin_ProcessCmd）；
- 415           *         ③ 20261030 用 g_motor_cfg->max_speed / idle_speed 做标定，
- 416           *            最小版没有 EEPROM，改用 CanConfig.h 的 CAN_PCT100_RPM / CAN_IDLE_RPM。
- 417           */
- 418          void CanMin_SetTarget(uint16 current, uint16 speed)
- 419          {
- 420   1          int32 v;
- 421   1          float mag;
- 422   1      
- 423   1          if (g_run_state.is_estop)
- 424   1          {
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 8   
+ 363   1      }
+ 364          
+ 365          /**
+ 366           * @brief  设置启停状态
+ 367           * @param  state 0=停机，1=起机
+ 368           * @note   停机时撤给定（ref=0），再起机必须重新下发速度 —— 与 20261030 一致。
+ 369           */
+ 370          void CanMin_SetRun(uint8 state)
+ 371          {
+ 372   1          if (state == g_run_state.is_started)
+ 373   1          {
+ 374   2              return;
+ 375   2          }
+ 376   1      
+ 377   1          g_run_state.is_started = state;
+ 378   1      
+ 379   1          if (g_run_state.is_started == 0)
+ 380   1          {
+ 381   2              g_run_state.run_time         = 0;
+ 382   2              g_run_state.ref              = 0.0f;
+ 383   2              g_run_state.reversal_braking = 0;
+ 384   2          }
+ 385   1      }
+ 386          
+ 387          /**
+ 388           * @brief  设置工作模式
+ 389           * @param  mode EXT_WORK_MODE_SPEED(2) 或 EXT_WORK_MODE_CURRENT(1)
+ 390           * @note   最小版只支持转速模式；电流模式需要改 MOTOR_CTRL_MODE，
+ 391           *         会破坏“不改电机控制结构”的约束，所以这里直接忽略。
+ 392           */
+ 393          void CanMin_SetMode(uint8 mode)
+ 394          {
+ 395   1          if (mode != EXT_WORK_MODE_SPEED)
+ 396   1          {
+ 397   2              return;
+ 398   2          }
+ 399   1      
+ 400   1          if (mode == g_run_state.work_mode)
+ 401   1          {
+ 402   2              return;
+ 403   2          }
+ 404   1      
+ 405   1          g_run_state.work_mode = mode;
+ 406   1      }
+ 407          
+ 408          /**
+ 409           * @brief  设置目标值（正数正转，负数反转）
+ 410           * @param  current 目标电流：0.01A，32767 = 0A
+ 411           * @param  speed   目标转速：0.01%，32767 = 0%，±10000 = ±100%
+ 412           * @note   ① 必须按无符号收：正数 raw 一定 >32767，用 int16 会变成大负数；
+ 413           *         ② 0% 只表示“目标 0”，停机由启停字段负责（见 CanMin_ProcessCmd）；
+ 414           *         ③ 20261030 用 g_motor_cfg->max_speed / idle_speed 做标定，
+ 415           *            最小版没有 EEPROM，改用 CanConfig.h 的 CAN_PCT100_RPM / CAN_IDLE_RPM。
+ 416           */
+ 417          void CanMin_SetTarget(uint16 current, uint16 speed)
+ 418          {
+ 419   1          int32 v;
+ 420   1          float mag;
+ 421   1      
+ 422   1          if (g_run_state.is_estop)
+ 423   1          {
+ 424   2              return;                                 /* 急停中不接受目标 */
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 8   
 
- 425   2              return;                                 /* 急停中不接受目标 */
- 426   2          }
- 427   1      
- 428   1          if (g_run_state.work_mode == EXT_WORK_MODE_CURRENT)
- 429   1          {
- 430   2              /* 电流模式：0.01A -> A，存绝对值，方向由符号决定 */
- 431   2              v   = (int32)current - 32767;
- 432   2              mag = (v >= 0) ? (float)v : (float)(-v);
- 433   2              /* 正数目标 = FR_MODE 方向；负数 = 反方向。
- 434   2               * 20261030 的 Customer.h 是 FR_MODE=CW，所以它写死 CW/CCW；
- 435   2               * 本工程对齐 20260923 后 FR_MODE=CCW，这里必须跟着 FR_MODE 走。 */
- 436   2              if (v >= 0)
- 437   2              {
- 438   3                  g_run_state.direction = FR_MODE;
- 439   3              }
- 440   2              else
- 441   2              {
- 442   3                  g_run_state.direction = (FR_MODE == CW) ? CCW : CW;
- 443   3              }
- 444   2              g_run_state.ref       = mag / 100.0f;
- 445   2          }
- 446   1          else
- 447   1          {
- 448   2              /* 转速模式：0.01% -> rpm */
- 449   2              v   = (int32)speed - 32767;
- 450   2              mag = (v >= 0) ? (float)v : (float)(-v);
- 451   2              if (mag > 10000.0f)
- 452   2              {
- 453   3                  mag = 10000.0f;                     /* 钳到 ±100% */
- 454   3              }
- 455   2      
- 456   2              /* 正数目标 = FR_MODE 方向；负数 = 反方向。
- 457   2               * 20261030 的 Customer.h 是 FR_MODE=CW，所以它写死 CW/CCW；
- 458   2               * 本工程对齐 20260923 后 FR_MODE=CCW，这里必须跟着 FR_MODE 走。 */
- 459   2              if (v >= 0)
- 460   2              {
- 461   3                  g_run_state.direction = FR_MODE;
- 462   3              }
- 463   2              else
- 464   2              {
- 465   3                  g_run_state.direction = (FR_MODE == CW) ? CCW : CW;
- 466   3              }
- 467   2      
- 468   2              if (mag <= 0.0f)
- 469   2              {
- 470   3                  g_run_state.ref = 0.0f;             /* 0% = 目标 0 */
- 471   3              }
- 472   2              else
- 473   2              {
- 474   3                  /* 非零指令：0.01%~100% 线性映射到 [CAN_MIN_RPM, CAN_PCT100_RPM]。
- 475   3                   * CAN_MIN_RPM / CAN_PCT100_RPM 都来自 Customer.h 的
- 476   3                   * MOTOR_SPEED_MIN_RPM / MOTOR_SPEED_MAX_RPM，
- 477   3                   * 所以 0.01% 不会掉到电机稳不住的转速。 */
- 478   3                  g_run_state.ref = CAN_MIN_RPM + (CAN_PCT100_RPM - CAN_MIN_RPM) * (mag / 10000.0f);
- 479   3              }
- 480   2          }
- 481   1      }
- 482          
- 483          /* ==========================================================================
- 484           *  八、状态帧组帧
- 485           * --------------------------------------------------------------------------
- 486           *  对应 20261030 CanSlave.c 的 ext_build_status()，字节定义见 CanProtocol.h：
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 9   
+ 425   2          }
+ 426   1      
+ 427   1          if (g_run_state.work_mode == EXT_WORK_MODE_CURRENT)
+ 428   1          {
+ 429   2              /* 电流模式：0.01A -> A，存绝对值，方向由符号决定 */
+ 430   2              v   = (int32)current - 32767;
+ 431   2              mag = (v >= 0) ? (float)v : (float)(-v);
+ 432   2              /* 正数目标 = FR_MODE 方向；负数 = 反方向。
+ 433   2               * 20261030 的 Customer.h 是 FR_MODE=CW，所以它写死 CW/CCW；
+ 434   2               * 本工程对齐 20260923 后 FR_MODE=CCW，这里必须跟着 FR_MODE 走。 */
+ 435   2              if (v >= 0)
+ 436   2              {
+ 437   3                  g_run_state.direction = FR_MODE;
+ 438   3              }
+ 439   2              else
+ 440   2              {
+ 441   3                  g_run_state.direction = (FR_MODE == CW) ? CCW : CW;
+ 442   3              }
+ 443   2              g_run_state.ref       = mag / 100.0f;
+ 444   2          }
+ 445   1          else
+ 446   1          {
+ 447   2              /* 转速模式：0.01% -> rpm */
+ 448   2              v   = (int32)speed - 32767;
+ 449   2              mag = (v >= 0) ? (float)v : (float)(-v);
+ 450   2              if (mag > 10000.0f)
+ 451   2              {
+ 452   3                  mag = 10000.0f;                     /* 钳到 ±100% */
+ 453   3              }
+ 454   2      
+ 455   2              /* 正数目标 = FR_MODE 方向；负数 = 反方向。
+ 456   2               * 20261030 的 Customer.h 是 FR_MODE=CW，所以它写死 CW/CCW；
+ 457   2               * 本工程对齐 20260923 后 FR_MODE=CCW，这里必须跟着 FR_MODE 走。 */
+ 458   2              if (v >= 0)
+ 459   2              {
+ 460   3                  g_run_state.direction = FR_MODE;
+ 461   3              }
+ 462   2              else
+ 463   2              {
+ 464   3                  g_run_state.direction = (FR_MODE == CW) ? CCW : CW;
+ 465   3              }
+ 466   2      
+ 467   2              if (mag <= 0.0f)
+ 468   2              {
+ 469   3                  g_run_state.ref = 0.0f;             /* 0% = 目标 0 */
+ 470   3              }
+ 471   2              else
+ 472   2              {
+ 473   3                  /* 非零指令：0.01%~100% 线性映射到 [CAN_MIN_RPM, CAN_PCT100_RPM]。
+ 474   3                   * CAN_MIN_RPM / CAN_PCT100_RPM 都来自 Customer.h 的
+ 475   3                   * MOTOR_SPEED_MIN_RPM / MOTOR_SPEED_MAX_RPM，
+ 476   3                   * 所以 0.01% 不会掉到电机稳不住的转速。 */
+ 477   3                  g_run_state.ref = CAN_MIN_RPM + (CAN_PCT100_RPM - CAN_MIN_RPM) * (mag / 10000.0f);
+ 478   3              }
+ 479   2          }
+ 480   1      }
+ 481          
+ 482          /* ==========================================================================
+ 483           *  八、状态帧组帧
+ 484           * --------------------------------------------------------------------------
+ 485           *  对应 20261030 CanSlave.c 的 ext_build_status()，字节定义见 CanProtocol.h：
+ 486           *      Byte0    ctrl：工作模式 + 启停 + 急停 回显
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 9   
 
- 487           *      Byte0    ctrl：工作模式 + 启停 + 急停 回显
- 488           *      Byte1-2  实际转速（1rpm，32767=0，负=反转）
- 489           *      Byte3-4  相电流（0.01A，32767=0）
- 490           *      Byte5-6  功率（1W，32767=0）
- 491           *      Byte7    故障码（0xFF=无故障）
- 492           * ========================================================================== */
- 493          static void CanMin_BuildStatus(uint8 *buf)
- 494          {
- 495   1          ExtStatusMsg_t *msg;
- 496   1          int16 speed;
- 497   1          int16 current;
- 498   1          int16 power;
- 499   1          uint8 ctrl;
- 500   1      
- 501   1          msg = (ExtStatusMsg_t *)buf;
- 502   1          memset(msg, 0xFF, sizeof(ExtStatusMsg_t));
- 503   1      
- 504   1          /* ---- Byte0: ctrl 回显 ---- */
- 505   1          ctrl = 0;
- 506   1          EXT_SET_WORKMODE(ctrl, g_run_state.work_mode);
- 507   1          EXT_SET_STARTSTOP(ctrl, (g_run_state.is_started != 0) ? EXT_STARTSTOP_START : EXT_STARTSTOP_STOP);
- 508   1          EXT_SET_ESTOP(ctrl, (g_run_state.is_estop != 0) ? EXT_ESTOP_ACTIVE : EXT_ESTOP_RELEASE);
- 509   1          msg->ctrl.value = ctrl;
- 510   1      
- 511   1          /* ---- Byte1-2: 实际转速 ---- */
- 512   1          speed = (int16)CANMIN_S2F(mcFocCtrl.SpeedFlt);
- 513   1          if (mcFocCtrl.FR == CCW)
- 514   1          {
- 515   2              speed = -speed;                         /* 协议：负值 = 反转 */
- 516   2          }
- 517   1          EXT_SET_I16(msg->speed_hi, msg->speed_lo, speed + 32767);
- 518   1      
- 519   1          /* ---- Byte3-4: 相电流（Q轴电流，0.01A） ---- */
- 520   1          current = (int16)(CANMIN_I2F(FOC__IQ) * 100.0f);
- 521   1          EXT_SET_I16(msg->current_hi, msg->current_lo, current + 32767);
- 522   1      
- 523   1          /* ---- Byte5-6: 功率（1W） ---- */
- 524   1          power = mcFocCtrl.PowerFlt;
- 525   1          EXT_SET_I16(msg->power_hi, msg->power_lo, power + 32767);
- 526   1      
- 527   1          /* ---- Byte7: 故障码 ----
- 528   1           * 优先上报通信超时置的 g_run_state.fault_code（0x87 = 三级/通信异常停机）；
- 529   1           * 其次是电机故障（mcFaultSource 非 0 时粗报 0x80）；
- 530   1           * 都没有就是 0xFF。具体故障码可在 Keil 里看 mcFaultSource。 */
- 531   1          if (g_run_state.fault_code != FAULT_NONE)
- 532   1          {
- 533   2              msg->fault_code = g_run_state.fault_code;
- 534   2          }
- 535   1          else if (mcFaultSource != FaultNoSource)
- 536   1          {
- 537   2              msg->fault_code = FAULT_BUILD(FAULT_LEVEL_3, 0);
- 538   2          }
- 539   1          else
- 540   1          {
- 541   2              msg->fault_code = FAULT_NONE;
- 542   2          }
- 543   1      }
- 544          
- 545          /* ==========================================================================
- 546           *  九、发送
- 547           * --------------------------------------------------------------------------
- 548           *  对应 20261030 的 CAN_Send()，区别是“非阻塞”：
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 10  
+ 487           *      Byte1-2  实际转速（1rpm，32767=0，负=反转）
+ 488           *      Byte3-4  相电流（0.01A，32767=0）
+ 489           *      Byte5-6  功率（1W，32767=0）
+ 490           *      Byte7    故障码（0xFF=无故障）
+ 491           * ========================================================================== */
+ 492          static void CanMin_BuildStatus(uint8 *buf)
+ 493          {
+ 494   1          ExtStatusMsg_t *msg;
+ 495   1          int16 speed;
+ 496   1          int16 current;
+ 497   1          int16 power;
+ 498   1          uint8 ctrl;
+ 499   1      
+ 500   1          msg = (ExtStatusMsg_t *)buf;
+ 501   1          memset(msg, 0xFF, sizeof(ExtStatusMsg_t));
+ 502   1      
+ 503   1          /* ---- Byte0: ctrl 回显 ---- */
+ 504   1          ctrl = 0;
+ 505   1          EXT_SET_WORKMODE(ctrl, g_run_state.work_mode);
+ 506   1          EXT_SET_STARTSTOP(ctrl, (g_run_state.is_started != 0) ? EXT_STARTSTOP_START : EXT_STARTSTOP_STOP);
+ 507   1          EXT_SET_ESTOP(ctrl, (g_run_state.is_estop != 0) ? EXT_ESTOP_ACTIVE : EXT_ESTOP_RELEASE);
+ 508   1          msg->ctrl.value = ctrl;
+ 509   1      
+ 510   1          /* ---- Byte1-2: 实际转速 ---- */
+ 511   1          speed = (int16)CANMIN_S2F(mcFocCtrl.SpeedFlt);
+ 512   1          if (mcFocCtrl.FR == CCW)
+ 513   1          {
+ 514   2              speed = -speed;                         /* 协议：负值 = 反转 */
+ 515   2          }
+ 516   1          EXT_SET_I16(msg->speed_hi, msg->speed_lo, speed + 32767);
+ 517   1      
+ 518   1          /* ---- Byte3-4: 相电流（Q轴电流，0.01A） ---- */
+ 519   1          current = (int16)(CANMIN_I2F(FOC__IQ) * 100.0f);
+ 520   1          EXT_SET_I16(msg->current_hi, msg->current_lo, current + 32767);
+ 521   1      
+ 522   1          /* ---- Byte5-6: 功率（1W） ---- */
+ 523   1          power = mcFocCtrl.PowerFlt;
+ 524   1          EXT_SET_I16(msg->power_hi, msg->power_lo, power + 32767);
+ 525   1      
+ 526   1          /* ---- Byte7: 故障码 ----
+ 527   1           * 优先上报通信超时置的 g_run_state.fault_code（0x87 = 三级/通信异常停机）；
+ 528   1           * 其次是电机故障（mcFaultSource 非 0 时粗报 0x80）；
+ 529   1           * 都没有就是 0xFF。具体故障码可在 Keil 里看 mcFaultSource。 */
+ 530   1          if (g_run_state.fault_code != FAULT_NONE)
+ 531   1          {
+ 532   2              msg->fault_code = g_run_state.fault_code;
+ 533   2          }
+ 534   1          else if (mcFaultSource != FaultNoSource)
+ 535   1          {
+ 536   2              msg->fault_code = FAULT_BUILD(FAULT_LEVEL_3, 0);
+ 537   2          }
+ 538   1          else
+ 539   1          {
+ 540   2              msg->fault_code = FAULT_NONE;
+ 541   2          }
+ 542   1      }
+ 543          
+ 544          /* ==========================================================================
+ 545           *  九、发送
+ 546           * --------------------------------------------------------------------------
+ 547           *  对应 20261030 的 CAN_Send()，区别是“非阻塞”：
+ 548           *     - g_canmin_tx_ready=0 表示上一帧还没发完（TXSUC=0），本周期直接跳过；
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 10  
 
- 549           *     - g_canmin_tx_ready=0 表示上一帧还没发完（TXSUC=0），本周期直接跳过；
- 550           *     - 等待超过 CAN_TX_TIMEOUT_MS 强制认为空闲，避免一次失败后永远不发；
- 551           *     - 写 TXCR/TXID/TXDR 的字节顺序与 20261030 完全一致。
- 552           * ========================================================================== */
- 553          static uint8 CanMin_Send(void)
- 554          {
- 555   1          /* ---- 上一帧是否已发完 ---- */
- 556   1          if (!g_canmin_tx_ready)
- 557   1          {
- 558   2              if (ReadBit(CAN_SR, TXSUC))
- 559   2              {
- 560   3                  g_canmin_tx_ready = 1;
- 561   3                  g_canmin_tx_wait  = 0;
- 562   3              }
- 563   2              else if (g_canmin_tx_wait >= CAN_TX_TIMEOUT_MS)
- 564   2              {
- 565   3                  g_canmin_tx_ready = 1;              /* 超时强制重发 */
- 566   3                  g_canmin_tx_wait  = 0;
- 567   3              }
- 568   2              else
- 569   2              {
- 570   3                  g_canmin_stat.TxSkip++;
- 571   3                  return 0;
- 572   3              }
- 573   2          }
- 574   1      
- 575   1          /* ---- 控制字：IDE | RTR | DLC ---- */
- 576   1          CAN_TXCR  = CanMinSend.CAN_IDE | CanMinSend.CAN_RTR | CanMinSend.CAN_DLC;
- 577   1      
- 578   1          /* ---- 29 位扩展 ID（或 11 位标准 ID） ---- */
- 579   1          if (CanMinSend.CAN_IDE)
- 580   1          {
- 581   2              CAN_TXID0 = (uint8)(CanMinSend.EXTID >> 21);
- 582   2              CAN_TXID1 = (uint8)(CanMinSend.EXTID >> 13);
- 583   2              CAN_TXID2 = (uint8)(CanMinSend.EXTID >> 5);
- 584   2              CAN_TXID3 = (uint8)(CanMinSend.EXTID << 3);   /* 20261030 这里也是 <<3 */
- 585   2          }
- 586   1          else
- 587   1          {
- 588   2              CAN_TXID0 = (uint8)(CanMinSend.STDID >> 3);
- 589   2              CAN_TXID1 = (uint8)(CanMinSend.STDID << 5);
- 590   2              CAN_TXID2 = 0;
- 591   2              CAN_TXID3 = 0;
- 592   2          }
- 593   1      
- 594   1          /* ---- 8 字节数据 ---- */
- 595   1          CAN_TXDR0 = CanMinSend.Data0;
- 596   1          CAN_TXDR1 = CanMinSend.Data1;
- 597   1          CAN_TXDR2 = CanMinSend.Data2;
- 598   1          CAN_TXDR3 = CanMinSend.Data3;
- 599   1          CAN_TXDR4 = CanMinSend.Data4;
- 600   1          CAN_TXDR5 = CanMinSend.Data5;
- 601   1          CAN_TXDR6 = CanMinSend.Data6;
- 602   1          CAN_TXDR7 = CanMinSend.Data7;
- 603   1      
- 604   1          /* ---- 启动发送 ---- */
- 605   1          ClrBit(CAN_IFR, TXIF);
- 606   1          SetBit(CAN_CR1, TXREQ);
- 607   1      
- 608   1          g_canmin_tx_ready = 0;
- 609   1          g_canmin_tx_wait  = 0;
- 610   1          g_canmin_stat.TxFrames++;
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 11  
+ 549           *     - 等待超过 CAN_TX_TIMEOUT_MS 强制认为空闲，避免一次失败后永远不发；
+ 550           *     - 写 TXCR/TXID/TXDR 的字节顺序与 20261030 完全一致。
+ 551           * ========================================================================== */
+ 552          static uint8 CanMin_Send(void)
+ 553          {
+ 554   1          /* ---- 上一帧是否已发完 ---- */
+ 555   1          if (!g_canmin_tx_ready)
+ 556   1          {
+ 557   2              if (ReadBit(CAN_SR, TXSUC))
+ 558   2              {
+ 559   3                  g_canmin_tx_ready = 1;
+ 560   3                  g_canmin_tx_wait  = 0;
+ 561   3              }
+ 562   2              else if (g_canmin_tx_wait >= CAN_TX_TIMEOUT_MS)
+ 563   2              {
+ 564   3                  g_canmin_tx_ready = 1;              /* 超时强制重发 */
+ 565   3                  g_canmin_tx_wait  = 0;
+ 566   3              }
+ 567   2              else
+ 568   2              {
+ 569   3                  g_canmin_stat.TxSkip++;
+ 570   3                  return 0;
+ 571   3              }
+ 572   2          }
+ 573   1      
+ 574   1          /* ---- 控制字：IDE | RTR | DLC ---- */
+ 575   1          CAN_TXCR  = CanMinSend.CAN_IDE | CanMinSend.CAN_RTR | CanMinSend.CAN_DLC;
+ 576   1      
+ 577   1          /* ---- 29 位扩展 ID（或 11 位标准 ID） ---- */
+ 578   1          if (CanMinSend.CAN_IDE)
+ 579   1          {
+ 580   2              CAN_TXID0 = (uint8)(CanMinSend.EXTID >> 21);
+ 581   2              CAN_TXID1 = (uint8)(CanMinSend.EXTID >> 13);
+ 582   2              CAN_TXID2 = (uint8)(CanMinSend.EXTID >> 5);
+ 583   2              CAN_TXID3 = (uint8)(CanMinSend.EXTID << 3);   /* 20261030 这里也是 <<3 */
+ 584   2          }
+ 585   1          else
+ 586   1          {
+ 587   2              CAN_TXID0 = (uint8)(CanMinSend.STDID >> 3);
+ 588   2              CAN_TXID1 = (uint8)(CanMinSend.STDID << 5);
+ 589   2              CAN_TXID2 = 0;
+ 590   2              CAN_TXID3 = 0;
+ 591   2          }
+ 592   1      
+ 593   1          /* ---- 8 字节数据 ---- */
+ 594   1          CAN_TXDR0 = CanMinSend.Data0;
+ 595   1          CAN_TXDR1 = CanMinSend.Data1;
+ 596   1          CAN_TXDR2 = CanMinSend.Data2;
+ 597   1          CAN_TXDR3 = CanMinSend.Data3;
+ 598   1          CAN_TXDR4 = CanMinSend.Data4;
+ 599   1          CAN_TXDR5 = CanMinSend.Data5;
+ 600   1          CAN_TXDR6 = CanMinSend.Data6;
+ 601   1          CAN_TXDR7 = CanMinSend.Data7;
+ 602   1      
+ 603   1          /* ---- 启动发送 ---- */
+ 604   1          ClrBit(CAN_IFR, TXIF);
+ 605   1          SetBit(CAN_CR1, TXREQ);
+ 606   1      
+ 607   1          g_canmin_tx_ready = 0;
+ 608   1          g_canmin_tx_wait  = 0;
+ 609   1          g_canmin_stat.TxFrames++;
+ 610   1          return 1;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 11  
 
- 611   1          return 1;
- 612   1      }
- 613          
- 614          /* ==========================================================================
- 615           *  IAP 专用发送：IAP 帧 ID 虽然 <=0x7FF，但必须是 29 位扩展帧
- 616           * ========================================================================== */
- 617          uint8 CanMin_IapSend(uint16 can_id, uint8 *dat, uint8 len)
- 618          {
- 619   1          uint16 to = 3000;
- 620   1      
- 621   1          if ((len != CAN_FRAME_DATA_LEN) || (dat == 0))
- 622   1              return 0;
- 623   1      
- 624   1          while (!ReadBit(CAN_SR, TXSUC))
- 625   1          {
- 626   2              if (--to == 0) break;
- 627   2          }
- 628   1      
- 629   1          g_canmin_tx_ready = 1;
- 630   1          g_canmin_tx_wait  = 0;
- 631   1      
- 632   1          CanMinSend.CAN_IDE = IDE_EXT;
- 633   1          CanMinSend.CAN_RTR = RTR_DAT;
- 634   1          CanMinSend.CAN_DLC = len;
- 635   1          CanMinSend.EXTID   = can_id;
- 636   1          CanMinSend.STDID   = can_id;
- 637   1      
- 638   1          CanMinSend.Data0 = dat[0];
- 639   1          CanMinSend.Data1 = dat[1];
- 640   1          CanMinSend.Data2 = dat[2];
- 641   1          CanMinSend.Data3 = dat[3];
- 642   1          CanMinSend.Data4 = dat[4];
- 643   1          CanMinSend.Data5 = dat[5];
- 644   1          CanMinSend.Data6 = dat[6];
- 645   1          CanMinSend.Data7 = dat[7];
- 646   1      
- 647   1          return CanMin_Send();
- 648   1      }
- 649          
- 650          /* ==========================================================================
- 651           *  十、按 ID + 数据发送一帧（对应 20261030 的 can_hw_send()）
- 652           * --------------------------------------------------------------------------
- 653           *  @param can_id 29 位扩展 ID（>0x7FF 自动用扩展帧）
- 654           *  @param dat    8 字节数据
- 655           *  @param len    必须是 8
- 656           *  @retval 1=已提交发送，0=上一帧没发完/参数错
- 657           * ========================================================================== */
- 658          static uint8 CanMin_HwSend(uint32 can_id, uint8 *dat, uint8 len)
- 659          {
- 660   1          if ((len != CAN_FRAME_DATA_LEN) || (dat == 0))
- 661   1          {
- 662   2              return 0;
- 663   2          }
- 664   1      
- 665   1          if (can_id > 0x7FFUL)
- 666   1          {
- 667   2              CanMinSend.CAN_IDE = IDE_EXT;           /* 扩展帧 */
- 668   2          }
- 669   1          else
- 670   1          {
- 671   2              CanMinSend.CAN_IDE = IDE_STD;           /* 标准帧 */
- 672   2          }
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 12  
+ 611   1      }
+ 612          
+ 613          /* ==========================================================================
+ 614           *  IAP 专用发送：IAP 帧 ID 虽然 <=0x7FF，但必须是 29 位扩展帧
+ 615           * ========================================================================== */
+ 616          uint8 CanMin_IapSend(uint16 can_id, uint8 *dat, uint8 len)
+ 617          {
+ 618   1          uint16 to = 3000;
+ 619   1      
+ 620   1          if ((len != CAN_FRAME_DATA_LEN) || (dat == 0))
+ 621   1              return 0;
+ 622   1      
+ 623   1          while (!ReadBit(CAN_SR, TXSUC))
+ 624   1          {
+ 625   2              if (--to == 0) break;
+ 626   2          }
+ 627   1      
+ 628   1          g_canmin_tx_ready = 1;
+ 629   1          g_canmin_tx_wait  = 0;
+ 630   1      
+ 631   1          CanMinSend.CAN_IDE = IDE_EXT;
+ 632   1          CanMinSend.CAN_RTR = RTR_DAT;
+ 633   1          CanMinSend.CAN_DLC = len;
+ 634   1          CanMinSend.EXTID   = can_id;
+ 635   1          CanMinSend.STDID   = can_id;
+ 636   1      
+ 637   1          CanMinSend.Data0 = dat[0];
+ 638   1          CanMinSend.Data1 = dat[1];
+ 639   1          CanMinSend.Data2 = dat[2];
+ 640   1          CanMinSend.Data3 = dat[3];
+ 641   1          CanMinSend.Data4 = dat[4];
+ 642   1          CanMinSend.Data5 = dat[5];
+ 643   1          CanMinSend.Data6 = dat[6];
+ 644   1          CanMinSend.Data7 = dat[7];
+ 645   1      
+ 646   1          return CanMin_Send();
+ 647   1      }
+ 648          
+ 649          /* ==========================================================================
+ 650           *  十、按 ID + 数据发送一帧（对应 20261030 的 can_hw_send()）
+ 651           * --------------------------------------------------------------------------
+ 652           *  @param can_id 29 位扩展 ID（>0x7FF 自动用扩展帧）
+ 653           *  @param dat    8 字节数据
+ 654           *  @param len    必须是 8
+ 655           *  @retval 1=已提交发送，0=上一帧没发完/参数错
+ 656           * ========================================================================== */
+ 657          static uint8 CanMin_HwSend(uint32 can_id, uint8 *dat, uint8 len)
+ 658          {
+ 659   1          if ((len != CAN_FRAME_DATA_LEN) || (dat == 0))
+ 660   1          {
+ 661   2              return 0;
+ 662   2          }
+ 663   1      
+ 664   1          if (can_id > 0x7FFUL)
+ 665   1          {
+ 666   2              CanMinSend.CAN_IDE = IDE_EXT;           /* 扩展帧 */
+ 667   2          }
+ 668   1          else
+ 669   1          {
+ 670   2              CanMinSend.CAN_IDE = IDE_STD;           /* 标准帧 */
+ 671   2          }
+ 672   1      
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 12  
 
- 673   1      
- 674   1          CanMinSend.CAN_RTR = RTR_DAT;               /* 数据帧 */
- 675   1          CanMinSend.CAN_DLC = len;
- 676   1          CanMinSend.EXTID   = can_id;
- 677   1          CanMinSend.STDID   = can_id;
- 678   1      
- 679   1          CanMinSend.Data0 = dat[0];
- 680   1          CanMinSend.Data1 = dat[1];
- 681   1          CanMinSend.Data2 = dat[2];
- 682   1          CanMinSend.Data3 = dat[3];
- 683   1          CanMinSend.Data4 = dat[4];
- 684   1          CanMinSend.Data5 = dat[5];
- 685   1          CanMinSend.Data6 = dat[6];
- 686   1          CanMinSend.Data7 = dat[7];
- 687   1      
- 688   1          return CanMin_Send();
- 689   1      }
- 690          
- 691          /* ==========================================================================
- 692           *  十一、初始化
- 693           * --------------------------------------------------------------------------
- 694           *  与 20261030 的 CAN_Init() 逐寄存器对照，只有两点不同：
- 695           *    ① 不使能任何 CAN 中断（CAN_IER=0），20261030 是全开的；
- 696           *    ② 不碰 P0.7（本板没有这个脚），20261030 里那两行本来就是注释掉的。
- 697           * ========================================================================== */
- 698          void CanMin_Init(void)
- 699          {
- 700   1          uint16 brp;
- 701   1      
- 702   1          /* ---- 1. 运行状态清零（对应 MotorCtrl_Init()） ---- */
- 703   1          g_run_state.work_mode        = EXT_WORK_MODE_SPEED;
- 704   1          g_run_state.is_started       = 0;           /* 上电不自动起机，等 CAN 的“起机” */
- 705   1          g_run_state.is_estop         = 0;
- 706   1          g_run_state.reversal_braking = 0;
- 707   1          g_run_state.ref              = 0.0f;
- 708   1          g_run_state.direction        = FR_MODE;
- 709   1          g_run_state.fault_code       = FAULT_NONE;
- 710   1          g_run_state.run_time         = 0;
- 711   1          g_run_state.total_time       = 0;
- 712   1      
- 713   1          g_canmin_status_cnt  = 0;
- 714   1          g_canmin_tx_ready    = 1;                   /* 上电允许发第一帧 */
- 715   1          g_canmin_tx_wait     = 0;
- 716   1          g_canmin_busoff_seen = 0;
- 717   1      
- 718   1          /* ---- 2. 位时间：BRP / SEG1 / SEG2 ---- */
- 719   1          CAN_BTR0 = 0;                               /* 先清 0，规避寄存器写入 bug */
- 720   1          CAN_BTR1 = 0;
- 721   1          CAN_BTR2 = 0;
- 722   1      
- 723   1          brp = CAN_BRP;
- 724   1          CAN_BTR0 |= (uint8)(brp >> 8);              /* BRP 高 2 位 */
- 725   1          CAN_BTR1  = (uint8)brp;                     /* BRP 低 8 位 */
- 726   1          CAN_BTR2 |= (uint8)(((CAN_SEG2 & 0x07) << 4) | (CAN_SEG1 & 0x0F));
- 727   1      
- 728   1          /* ---- 3. 过滤器：单过滤器模式 + 放行全部扩展帧 ----
- 729   1           * 掩码全 1 = 全部“不关心”，所以任何扩展帧都能进来；
- 730   1           * 真正的地址过滤在 CanMin_MsgParse() 里做（与 20261030 相同）。 */
- 731   1          SetBit(CAN_CR0, FILMOD);                    /* 1 = 单过滤器模式 */
- 732   1          CAN_FIR0 = 0xFF;
- 733   1          CAN_FIR1 = 0xFF;
- 734   1          CAN_FIR2 = 0xFF;
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 13  
+ 673   1          CanMinSend.CAN_RTR = RTR_DAT;               /* 数据帧 */
+ 674   1          CanMinSend.CAN_DLC = len;
+ 675   1          CanMinSend.EXTID   = can_id;
+ 676   1          CanMinSend.STDID   = can_id;
+ 677   1      
+ 678   1          CanMinSend.Data0 = dat[0];
+ 679   1          CanMinSend.Data1 = dat[1];
+ 680   1          CanMinSend.Data2 = dat[2];
+ 681   1          CanMinSend.Data3 = dat[3];
+ 682   1          CanMinSend.Data4 = dat[4];
+ 683   1          CanMinSend.Data5 = dat[5];
+ 684   1          CanMinSend.Data6 = dat[6];
+ 685   1          CanMinSend.Data7 = dat[7];
+ 686   1      
+ 687   1          return CanMin_Send();
+ 688   1      }
+ 689          
+ 690          /* ==========================================================================
+ 691           *  十一、初始化
+ 692           * --------------------------------------------------------------------------
+ 693           *  与 20261030 的 CAN_Init() 逐寄存器对照，只有两点不同：
+ 694           *    ① 不使能任何 CAN 中断（CAN_IER=0），20261030 是全开的；
+ 695           *    ② 不碰 P0.7（本板没有这个脚），20261030 里那两行本来就是注释掉的。
+ 696           * ========================================================================== */
+ 697          void CanMin_Init(void)
+ 698          {
+ 699   1          uint16 brp;
+ 700   1      
+ 701   1          /* ---- 1. 运行状态清零（对应 MotorCtrl_Init()） ---- */
+ 702   1          g_run_state.work_mode        = EXT_WORK_MODE_SPEED;
+ 703   1          g_run_state.is_started       = 0;           /* 上电不自动起机，等 CAN 的“起机” */
+ 704   1          g_run_state.is_estop         = 0;
+ 705   1          g_run_state.reversal_braking = 0;
+ 706   1          g_run_state.ref              = 0.0f;
+ 707   1          g_run_state.direction        = FR_MODE;
+ 708   1          g_run_state.fault_code       = FAULT_NONE;
+ 709   1          g_run_state.run_time         = 0;
+ 710   1          g_run_state.total_time       = 0;
+ 711   1      
+ 712   1          g_canmin_status_cnt  = 0;
+ 713   1          g_canmin_tx_ready    = 1;                   /* 上电允许发第一帧 */
+ 714   1          g_canmin_tx_wait     = 0;
+ 715   1          g_canmin_busoff_seen = 0;
+ 716   1      
+ 717   1          /* ---- 2. 位时间：BRP / SEG1 / SEG2 ---- */
+ 718   1          CAN_BTR0 = 0;                               /* 先清 0，规避寄存器写入 bug */
+ 719   1          CAN_BTR1 = 0;
+ 720   1          CAN_BTR2 = 0;
+ 721   1      
+ 722   1          brp = CAN_BRP;
+ 723   1          CAN_BTR0 |= (uint8)(brp >> 8);              /* BRP 高 2 位 */
+ 724   1          CAN_BTR1  = (uint8)brp;                     /* BRP 低 8 位 */
+ 725   1          CAN_BTR2 |= (uint8)(((CAN_SEG2 & 0x07) << 4) | (CAN_SEG1 & 0x0F));
+ 726   1      
+ 727   1          /* ---- 3. 过滤器：单过滤器模式 + 放行全部扩展帧 ----
+ 728   1           * 掩码全 1 = 全部“不关心”，所以任何扩展帧都能进来；
+ 729   1           * 真正的地址过滤在 CanMin_MsgParse() 里做（与 20261030 相同）。 */
+ 730   1          SetBit(CAN_CR0, FILMOD);                    /* 1 = 单过滤器模式 */
+ 731   1          CAN_FIR0 = 0xFF;
+ 732   1          CAN_FIR1 = 0xFF;
+ 733   1          CAN_FIR2 = 0xFF;
+ 734   1          CAN_FIR3 = 0xFF;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 13  
 
- 735   1          CAN_FIR3 = 0xFF;
- 736   1          CAN_FMR0 = 0xFF;
- 737   1          CAN_FMR1 = 0xFF;
- 738   1          CAN_FMR2 = 0xFF;
- 739   1          CAN_FMR3 = 0xFF;
- 740   1      
- 741   1          /* ---- 4. 工作模式 ---- */
- 742   1          ClrBit(CAN_CR0, CANREV);                    /* 0 = CAN2.0A/B，支持扩展帧 */
- 743   1          ClrBit(CAN_CR0, AWAKMOD);                   /* 不使能唤醒模式 */
- 744   1          ClrBit(CAN_CR0, SELFTST);                   /* 不使能自测模式 */
- 745   1          ClrBit(CAN_CR0, LISTEN);                    /* 不使能只听模式 */
- 746   1      
- 747   1      #if (CAN_CHANNEL)
+ 735   1          CAN_FMR0 = 0xFF;
+ 736   1          CAN_FMR1 = 0xFF;
+ 737   1          CAN_FMR2 = 0xFF;
+ 738   1          CAN_FMR3 = 0xFF;
+ 739   1      
+ 740   1          /* ---- 4. 工作模式 ---- */
+ 741   1          ClrBit(CAN_CR0, CANREV);                    /* 0 = CAN2.0A/B，支持扩展帧 */
+ 742   1          ClrBit(CAN_CR0, AWAKMOD);                   /* 不使能唤醒模式 */
+ 743   1          ClrBit(CAN_CR0, SELFTST);                   /* 不使能自测模式 */
+ 744   1          ClrBit(CAN_CR0, LISTEN);                    /* 不使能只听模式 */
+ 745   1      
+ 746   1      #if (CAN_CHANNEL)
                   SetBit(CAN_CR0, CAN_CH);                    /* 1 = TXD->P0.5, RXD->P0.6 */
               #else
- 750   1          ClrBit(CAN_CR0, CAN_CH);                    /* 0 = TXD->P0.0, RXD->P0.1（本板） */
- 751   1      #endif
- 752   1      
- 753   1          /* ---- 5. 关闭全部 CAN 中断（本模块的关键） ---- */
- 754   1          CAN_IER = 0x00;                             /* 接收/发送/错误/溢出中断全关 */
- 755   1          ClrBit(CAN_CR2, ERRIE);                     /* 错误总中断也关 */
- 756   1          ClrBit(CAN_IFR, RXIF | TXIF | OVIF | ARBIF | ERRIF);   /* 清残留标志 */
- 757   1      
- 758   1          /* ---- 6. 退出复位模式 + 使能 CAN ---- */
- 759   1          ClrBit(CAN_CR0, RSTMOD);                    /* 0 = 退出复位，开始工作 */
- 760   1          SetBit(CAN_CR0, CANEN);                     /* 1 = CAN 模块使能 */
- 761   1      }
- 762          
- 763          /* ==========================================================================
- 764           *  bus-off 恢复（最小版）
- 765           * --------------------------------------------------------------------------
- 766           *  RSTMOD 置 1：CAN 内核进复位，清发送/接收错误计数、退出 bus-off；
- 767           *  RSTMOD 清 0：回正常模式。
- 768           *
- 769           *  只翻 RSTMOD，不重写 BTR/过滤器（SJA1000 兼容内核在复位模式下不会清
- 770           *  这些配置寄存器），也不动 g_run_state / 电机状态。
- 771           * ========================================================================== */
- 772          static void CanMin_CanRecover(void)
- 773          {
- 774   1          uint8 i;
- 775   1      
- 776   1          SetBit(CAN_CR0, RSTMOD);                    /* 进复位：清错误计数、退出 bus-off */
- 777   1          for (i = 0; i < 10; i++)
- 778   1          {
- 779   2              _nop_();                                /* 等复位请求生效（约 0.4us @24MHz） */
- 780   2          }
- 781   1          ClrBit(CAN_CR0, RSTMOD);                    /* 回正常模式 */
- 782   1      
- 783   1          g_canmin_tx_ready = 1;                      /* 允许发下一帧 */
- 784   1          g_canmin_tx_wait  = 0;
- 785   1      }
+ 749   1          ClrBit(CAN_CR0, CAN_CH);                    /* 0 = TXD->P0.0, RXD->P0.1（本板） */
+ 750   1      #endif
+ 751   1      
+ 752   1          /* ---- 5. 关闭全部 CAN 中断（本模块的关键） ---- */
+ 753   1          CAN_IER = 0x00;                             /* 接收/发送/错误/溢出中断全关 */
+ 754   1          ClrBit(CAN_CR2, ERRIE);                     /* 错误总中断也关 */
+ 755   1          ClrBit(CAN_IFR, RXIF | TXIF | OVIF | ARBIF | ERRIF);   /* 清残留标志 */
+ 756   1      
+ 757   1          /* ---- 6. 退出复位模式 + 使能 CAN ---- */
+ 758   1          ClrBit(CAN_CR0, RSTMOD);                    /* 0 = 退出复位，开始工作 */
+ 759   1          SetBit(CAN_CR0, CANEN);                     /* 1 = CAN 模块使能 */
+ 760   1      }
+ 761          
+ 762          /* ==========================================================================
+ 763           *  bus-off 恢复（最小版）
+ 764           * --------------------------------------------------------------------------
+ 765           *  RSTMOD 置 1：CAN 内核进复位，清发送/接收错误计数、退出 bus-off；
+ 766           *  RSTMOD 清 0：回正常模式。
+ 767           *
+ 768           *  只翻 RSTMOD，不重写 BTR/过滤器（SJA1000 兼容内核在复位模式下不会清
+ 769           *  这些配置寄存器），也不动 g_run_state / 电机状态。
+ 770           * ========================================================================== */
+ 771          static void CanMin_CanRecover(void)
+ 772          {
+ 773   1          uint8 i;
+ 774   1      
+ 775   1          SetBit(CAN_CR0, RSTMOD);                    /* 进复位：清错误计数、退出 bus-off */
+ 776   1          for (i = 0; i < 10; i++)
+ 777   1          {
+ 778   2              _nop_();                                /* 等复位请求生效（约 0.4us @24MHz） */
+ 779   2          }
+ 780   1          ClrBit(CAN_CR0, RSTMOD);                    /* 回正常模式 */
+ 781   1      
+ 782   1          g_canmin_tx_ready = 1;                      /* 允许发下一帧 */
+ 783   1          g_canmin_tx_wait  = 0;
+ 784   1      }
+ 785          
  786          
- 787          
- 788          /* ==========================================================================
- 789           *  十二、1ms 轮询
- 790           * --------------------------------------------------------------------------
- 791           *  对应 20261030 的 TickCycle_1ms() 里那三行：
- 792           *      CAN_MsgParse();  ext_slave_periodic_send();  AlarmMonitor_Process();
- 793           *  这里把它们合并成一个 CanMin_Poll()：
- 794           *      ① 收帧（最多 CAN_RX_PER_TICK 帧，读一帧释放一帧）
- 795           *      ② 统计溢出 / bus-off
- 796           *      ③ 每 CAN_STATUS_PERIOD_MS 发一帧状态
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 14  
+ 787          /* ==========================================================================
+ 788           *  十二、1ms 轮询
+ 789           * --------------------------------------------------------------------------
+ 790           *  对应 20261030 的 TickCycle_1ms() 里那三行：
+ 791           *      CAN_MsgParse();  ext_slave_periodic_send();  AlarmMonitor_Process();
+ 792           *  这里把它们合并成一个 CanMin_Poll()：
+ 793           *      ① 收帧（最多 CAN_RX_PER_TICK 帧，读一帧释放一帧）
+ 794           *      ② 统计溢出 / bus-off
+ 795           *      ③ 每 CAN_STATUS_PERIOD_MS 发一帧状态
+ 796           * ========================================================================== */
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 14  
 
- 797           * ========================================================================== */
- 798          void CanMin_Poll(void)
- 799          {
- 800   1          uint8 dat[CAN_FRAME_DATA_LEN];
- 801   1          uint8 n;
- 802   1      
- 803   1          /* ---- ① 收帧：NOEMP=1 表示接收 FIFO 非空 ---- */
- 804   1          for (n = 0; n < CAN_RX_PER_TICK; n++)
- 805   1          {
- 806   2              if (!ReadBit(CAN_SR, NOEMP))
- 807   2              {
- 808   3                  break;
- 809   3              }
- 810   2      
- 811   2              CanMin_ReadFrame();                     /* 读出最老的一帧到 CanMin */
- 812   2              SetBit(CAN_CR1, BUFRLS);                /* 释放该接收缓冲 */
- 813   2              ClrBit(CAN_IFR, RXIF);                  /* 清接收标志（无中断，清一下更干净） */
- 814   2      
- 815   2              g_canmin_stat.RxFrames++;
- 816   2              g_canmin_stat.LastId = CanMin.EXTID;    /* 调试：最近一帧 ID */
- 817   2      
- 818   2              /* IAP 帧：29 位扩展帧，ID<=0x7FF（高 21 位为 0） */
- 819   2              if ((CanMin.CAN_IDE == IDE_EXT) && ((CanMin.EXTID & 0xFFFFF800UL) == 0))
- 820   2              {
- 821   3                  IAPRxStdFrame((uint16)(CanMin.EXTID & 0x07FF), &CanMin.Data0, CanMin.CAN_DLC);
- 822   3              }
- 823   2              else
- 824   2              {
- 825   3                  CanMin_MsgParse();                  /* 地址过滤 + 解析指令 */
- 826   3              }
- 827   2          }
- 828   1      
- 829   1          /* ---- ② 统计 ---- */
- 830   1          if (ReadBit(CAN_SR, BUFOV))
- 831   1          {
- 832   2              g_canmin_stat.RxOvif++;                 /* 接收 FIFO 溢出 */
- 833   2          }
- 834   1      
- 835   1          /* ---- ② bus-off：边沿触发立即恢复，之后每 10ms 重试 ----
- 836   1           * 检测每 1ms 做一次（只读一个 SFR，开销可忽略）；
- 837   1           * 恢复不能每个 1ms 都做：翻 RSTMOD 会清接收 FIFO、打断控制器同步。 */
- 838   1          if (ReadBit(CAN_ESR, BOFF))
- 839   1          {
- 840   2              if (!g_canmin_busoff_seen)
- 841   2              {
- 842   3                  g_canmin_busoff_seen = 1;
- 843   3                  g_canmin_stat.BusOffCnt++;          /* 只在“进入”bus-off 时计数 */
- 844   3                  g_canmin_busoff_ms = 0;
- 845   3                  CanMin_CanRecover();                /* 一检测到就立刻恢复 */
- 846   3              }
- 847   2              else if (g_canmin_busoff_ms < 0xFFFF)
- 848   2              {
- 849   3                  g_canmin_busoff_ms++;
- 850   3                  if (g_canmin_busoff_ms >= 10)       /* 10ms 还没退出来，再试一次 */
- 851   3                  {
- 852   4                      g_canmin_busoff_ms = 0;
- 853   4                      CanMin_CanRecover();
- 854   4                  }
- 855   3              }
- 856   2          }
- 857   1          else
- 858   1          {
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 15  
+ 797          void CanMin_Poll(void)
+ 798          {
+ 799   1          uint8 dat[CAN_FRAME_DATA_LEN];
+ 800   1          uint8 n;
+ 801   1      
+ 802   1          /* ---- ① 收帧：NOEMP=1 表示接收 FIFO 非空 ---- */
+ 803   1          for (n = 0; n < CAN_RX_PER_TICK; n++)
+ 804   1          {
+ 805   2              if (!ReadBit(CAN_SR, NOEMP))
+ 806   2              {
+ 807   3                  break;
+ 808   3              }
+ 809   2      
+ 810   2              CanMin_ReadFrame();                     /* 读出最老的一帧到 CanMin */
+ 811   2              SetBit(CAN_CR1, BUFRLS);                /* 释放该接收缓冲 */
+ 812   2              ClrBit(CAN_IFR, RXIF);                  /* 清接收标志（无中断，清一下更干净） */
+ 813   2      
+ 814   2              g_canmin_stat.RxFrames++;
+ 815   2              g_canmin_stat.LastId = CanMin.EXTID;    /* 调试：最近一帧 ID */
+ 816   2      
+ 817   2              CanMin_MsgParse();                      /* 地址过滤 + 解析指令 */
+ 818   2          }
+ 819   1          /* ---- ② 统计 ---- */
+ 820   1          if (ReadBit(CAN_SR, BUFOV))
+ 821   1          {
+ 822   2              g_canmin_stat.RxOvif++;                 /* 接收 FIFO 溢出 */
+ 823   2          }
+ 824   1      
+ 825   1          /* ---- ② bus-off：边沿触发立即恢复，之后每 10ms 重试 ----
+ 826   1           * 检测每 1ms 做一次（只读一个 SFR，开销可忽略）；
+ 827   1           * 恢复不能每个 1ms 都做：翻 RSTMOD 会清接收 FIFO、打断控制器同步。 */
+ 828   1          if (ReadBit(CAN_ESR, BOFF))
+ 829   1          {
+ 830   2              if (!g_canmin_busoff_seen)
+ 831   2              {
+ 832   3                  g_canmin_busoff_seen = 1;
+ 833   3                  g_canmin_stat.BusOffCnt++;          /* 只在“进入”bus-off 时计数 */
+ 834   3                  g_canmin_busoff_ms = 0;
+ 835   3                  CanMin_CanRecover();                /* 一检测到就立刻恢复 */
+ 836   3              }
+ 837   2              else if (g_canmin_busoff_ms < 0xFFFF)
+ 838   2              {
+ 839   3                  g_canmin_busoff_ms++;
+ 840   3                  if (g_canmin_busoff_ms >= 10)       /* 10ms 还没退出来，再试一次 */
+ 841   3                  {
+ 842   4                      g_canmin_busoff_ms = 0;
+ 843   4                      CanMin_CanRecover();
+ 844   4                  }
+ 845   3              }
+ 846   2          }
+ 847   1          else
+ 848   1          {
+ 849   2              g_canmin_busoff_seen = 0;
+ 850   2              g_canmin_busoff_ms   = 0;
+ 851   2          }
+ 852   1      
+ 853   1          /* ---- ③ 发送等待计时（给 CanMin_Send 做超时重发用） ---- */
+ 854   1          if (!g_canmin_tx_ready)
+ 855   1          {
+ 856   2              if (g_canmin_tx_wait < 0xFFFF)
+ 857   2              {
+ 858   3                  g_canmin_tx_wait++;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 15  
 
- 859   2              g_canmin_busoff_seen = 0;
- 860   2              g_canmin_busoff_ms   = 0;
- 861   2          }
- 862   1      
- 863   1          /* ---- ③ 发送等待计时（给 CanMin_Send 做超时重发用） ---- */
- 864   1          if (!g_canmin_tx_ready)
+ 859   3              }
+ 860   2          }
+ 861   1      
+ 862   1          /* ---- ④ 状态帧：每 150ms 一帧 ---- */
+ 863   1          g_canmin_status_cnt++;
+ 864   1          if (g_canmin_status_cnt >= CAN_STATUS_PERIOD_MS)
  865   1          {
- 866   2              if (g_canmin_tx_wait < 0xFFFF)
- 867   2              {
- 868   3                  g_canmin_tx_wait++;
- 869   3              }
+ 866   2              g_canmin_status_cnt = 0;
+ 867   2      
+ 868   2              CanMin_BuildStatus(dat);
+ 869   2              CanMin_HwSend(CAN_STATUS_ID, dat, CAN_FRAME_DATA_LEN);
  870   2          }
  871   1      
- 872   1          /* ---- ④ 状态帧：每 150ms 一帧 ---- */
- 873   1          g_canmin_status_cnt++;
- 874   1          if (g_canmin_status_cnt >= CAN_STATUS_PERIOD_MS)
- 875   1          {
- 876   2              g_canmin_status_cnt = 0;
- 877   2      
- 878   2              CanMin_BuildStatus(dat);
- 879   2              CanMin_HwSend(CAN_STATUS_ID, dat, CAN_FRAME_DATA_LEN);
- 880   2          }
- 881   1      
- 882   1      #if (CAN_CMD_TIMEOUT_MS > 0)
- 883   1          /* ---- ⑤ 指令通信超时：起机后 CAN_CMD_TIMEOUT_MS 内没收到有效指令 -> 停机 ----
- 884   1           *   已起机且未急停时才计时；超时后 SetRun(0) 并把故障码置为
- 885   1           *   “三级/通信异常停机”(0x87)，由状态帧 Byte7 上报。 */
- 886   1          if (g_run_state.is_started && (!g_run_state.is_estop))
- 887   1          {
- 888   2              if (g_canmin_cmd_timeout < CAN_CMD_TIMEOUT_MS)
- 889   2              {
- 890   3                  g_canmin_cmd_timeout++;
- 891   3              }
- 892   2      
- 893   2              if (g_canmin_cmd_timeout >= CAN_CMD_TIMEOUT_MS)
- 894   2              {
- 895   3                  CanMin_SetRun(0);                                   /* 撤给定 + 停机 */
- 896   3                  g_run_state.fault_code = FAULT_BUILD(FAULT_LEVEL_3, FAULT3_COMM_STOP);
- 897   3              }
- 898   2          }
- 899   1          else
- 900   1          {
- 901   2              g_canmin_cmd_timeout = 0;
- 902   2          }
- 903   1      #endif
- 904   1      }
- 905          
- 906          /* ==========================================================================
- 907           *  十三、指令 -> 电机给定
- 908           * --------------------------------------------------------------------------
- 909           *  对应 20261030 AddFunction.c 里 TargetRef_Process() 的 CANMODE 分支。
- 910           *  调用位置：TickCycle_1ms() 中 TargetRef_Process() 之后、Speed_response() 之前。
- 911           *  这一步不能省：NONEMODE 分支每 1ms 会把 mcFocCtrl.Ref 写成 0，
- 912           *  必须在这之后把 CAN 的目标值覆盖回去。
- 913           * ========================================================================== */
- 914          void CanMin_ApplyCmd(void)
- 915          {
- 916   1          uint8 target_fr;
- 917   1          int16 speed_abs;
+ 872   1      #if (CAN_CMD_TIMEOUT_MS > 0)
+ 873   1          /* ---- ⑤ 指令通信超时：起机后 CAN_CMD_TIMEOUT_MS 内没收到有效指令 -> 停机 ----
+ 874   1           *   已起机且未急停时才计时；超时后 SetRun(0) 并把故障码置为
+ 875   1           *   “三级/通信异常停机”(0x87)，由状态帧 Byte7 上报。 */
+ 876   1          if (g_run_state.is_started && (!g_run_state.is_estop))
+ 877   1          {
+ 878   2              if (g_canmin_cmd_timeout < CAN_CMD_TIMEOUT_MS)
+ 879   2              {
+ 880   3                  g_canmin_cmd_timeout++;
+ 881   3              }
+ 882   2      
+ 883   2              if (g_canmin_cmd_timeout >= CAN_CMD_TIMEOUT_MS)
+ 884   2              {
+ 885   3                  CanMin_SetRun(0);                                   /* 撤给定 + 停机 */
+ 886   3                  g_run_state.fault_code = FAULT_BUILD(FAULT_LEVEL_3, FAULT3_COMM_STOP);
+ 887   3              }
+ 888   2          }
+ 889   1          else
+ 890   1          {
+ 891   2              g_canmin_cmd_timeout = 0;
+ 892   2          }
+ 893   1      #endif
+ 894   1      }
+ 895          
+ 896          /* ==========================================================================
+ 897           *  十三、指令 -> 电机给定
+ 898           * --------------------------------------------------------------------------
+ 899           *  对应 20261030 AddFunction.c 里 TargetRef_Process() 的 CANMODE 分支。
+ 900           *  调用位置：TickCycle_1ms() 中 TargetRef_Process() 之后、Speed_response() 之前。
+ 901           *  这一步不能省：NONEMODE 分支每 1ms 会把 mcFocCtrl.Ref 写成 0，
+ 902           *  必须在这之后把 CAN 的目标值覆盖回去。
+ 903           * ========================================================================== */
+ 904          void CanMin_ApplyCmd(void)
+ 905          {
+ 906   1          uint8 target_fr;
+ 907   1          int16 speed_abs;
+ 908   1      
+ 909   1          /* 告警停机联锁期间拒绝起机：避免上位机持续发"起机"导致反复启停。
+ 910   1             电压/驱动温度回落到回差门限以下后自动放行，无需人工干预。 */
+ 911   1          if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active ||
+ 912   1              g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)
+ 913   1          {
+ 914   2              g_run_state.is_started       = 0;
+ 915   2              g_run_state.ref              = 0.0f;
+ 916   2              g_run_state.reversal_braking = 0;
+ 917   2          }
  918   1      
  919   1          /* 起机/停机：直接决定 isCtrlPowOn，MC_Control() 据此走 mcInit / mcStop */
  920   1          isCtrlPowOn = g_run_state.is_started;
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 16  
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 16  
 
  921   1      
  922   1          /* 急停：给定清零 + 进入停机，并清掉换向状态 */
@@ -1022,7 +1022,7 @@ line level    source
  978   4                      mcState                      = mcStop;   /* 与 20261030 的 CANMODE 分支一致 */
  979   4                  }
  980   3              }
-C51 COMPILER V9.60.7.0   CANMIN                                                            11/13/2026 09:18:17 PAGE 17  
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 17  
 
  981   2      
  982   2              /* ---- 应用目标值 ----
@@ -1035,12 +1035,223 @@ line level    source
  989   2          }
  990   1      }
  991          
+ 992          /* ==========================================================================
+ 993           *  对外故障码接口
+ 994           * --------------------------------------------------------------------------
+ 995           *  UD 里这两个函数定义在 CanMain.c，MD 用 CanMin.c 承接。
+ 996           *  AlarmMonitor 在"告警恢复且无 L1 故障"时调 ext_clear_fault()，
+ 997           *  把状态帧 Byte7 的故障字节清成 0xFF。
+ 998           *
+ 999           *  注意：AlarmMonitor 的调用点已有三重保护（见 alarm_update_fault）：
+1000           *    ① mcFaultSource 有故障时提前 return，不会走到这里；
+1001           *    ② 只清自己的码，不碰 0x87 通信超时；
+1002           *    ③ 只在 fault_count == 0 时清。
+1003           *  所以这里可以安全地无条件写 FAULT_NONE。
+1004           * ========================================================================== */
+1005          void ext_set_fault(uint8 level, uint8 cod)
+1006          {
+1007   1          g_run_state.fault_code = FAULT_BUILD(level, cod);
+1008   1      }
+1009          
+1010          void ext_clear_fault(void)
+1011          {
+1012   1          g_run_state.fault_code = FAULT_NONE;
+1013   1      }
+1014          
+1015          /* ==========================================================================
+1016           *  十三、【调试】CAN 观测帧 0x401~0x405（标准帧，DLC=8，大端）
+1017           * --------------------------------------------------------------------------
+1018           *  参照 UD 的 can_dbg_task/can_dbg_poll，三处适配：
+1019           *    ① ID 由 0x101~0x105 改为 0x401~0x405；<=0x7FF 由 CanMin_HwSend 自动
+1020           *       判为标准帧（本函数内部已按 can_id <= 0x7FF 选 IDE_STD）
+1021           *    ② 原第 2 页（0x102）是位置环 + MT6701 角度，MD 无此模块，
+1022           *       改为 CAN 通信统计（收帧/有效指令/发帧/跳过）
+1023           *    ③ 让路判据用 MD 的 g_canmin_tx_ready，而不是 UD 的 CanMainTxTotal
+1024           *
+1025           *  16 位字段一律大端（高字节在前）；标注 +32767 的字段是"有符号量偏移"，
+1026           *  上位机解析时减 32767 才是真实值。
+1027           * ========================================================================== */
+1028          #if (CAN_DEBUG_EN == 1)
+1029          
+1030          static uint8  xdata g_dbgDat[CAN_FRAME_DATA_LEN];
+1031          static uint8  xdata g_dbgPage = 0;     /* 0=空闲，1..CAN_DBG_PAGES=当前待发页 */
+1032          static uint16 xdata g_dbgTick = 0;
+1033          
+1034          static void can_dbg_build(uint8 page)
+1035          {
+1036   1          uint8  i;
+1037   1          uint16 st;
+1038   1      
+1039   1          /* 不用 memset，避免给 CanMin.c 拉进 string.h */
+1040   1          for (i = 0; i < CAN_FRAME_DATA_LEN; i++)
+1041   1          {
+1042   2              g_dbgDat[i] = 0;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 18  
+
+1043   2          }
+1044   1      
+1045   1          switch (page)
+1046   1          {
+1047   2          case 1:     /* 0x401：输入电压 / 母线电流 / 相电流 / 故障码 */
+1048   2              EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
+1049   2                          (uint16)AlarmMonitor_GetInputVoltageCv());              /* B0-1 输入电压 0.01V */
+1050   2              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3],
+1051   2                          (uint16)(((int32)mcFocCtrl.mcADCCurrentbus * 100) / I_Value(1.0)));  /* B2-3 母线电
+             -流 0.01A */
+1052   2              EXT_SET_I16(g_dbgDat[4], g_dbgDat[5],
+1053   2                          (int16)((int32)FOC__IQ * 100 / I_Value(1.0)) + 32767);  /* B4-5 相电流 0.01A，+327
+             -67 */
+1054   2              EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
+1055   2                          (uint16)g_run_state.fault_code);                        /* B6-7 故障码 0xFF=无 */
+1056   2              break;
+1057   2      
+1058   2          case 2:     /* 0x402：CAN 通信统计（替掉 UD 的位置环页）*/
+1059   2              EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], g_canmin_stat.RxFrames);      /* B0-1 收到帧总数 */
+1060   2              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], g_canmin_stat.RxCmdOk);       /* B2-3 有效指令帧数 */
+1061   2              EXT_SET_U16(g_dbgDat[4], g_dbgDat[5], g_canmin_stat.TxFrames);      /* B4-5 已发帧数 */
+1062   2              EXT_SET_U16(g_dbgDat[6], g_dbgDat[7], g_canmin_stat.TxSkip);        /* B6-7 因忙跳过次数 */
+1063   2              break;
+1064   2      
+1065   2          case 3:     /* 0x403：状态机 / 控制模式 / 实际转速 / 目标转速 */
+1066   2              EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], (uint16)mcState);             /* B0-1 mcState */
+1067   2              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], (uint16)mcFocCtrl.CtrlMode);  /* B2-3 0=电流环 1=速度�
+             -� */
+1068   2              EXT_SET_I16(g_dbgDat[4], g_dbgDat[5],
+1069   2                          (int16)((float)mcFocCtrl.SpeedFlt / 32767.0f * MOTOR_SPEED_BASE) + 32767);  /* B4-5 rp
+             -m，+32767 */
+1070   2              EXT_SET_I16(g_dbgDat[6], g_dbgDat[7],
+1071   2                          (int16)((float)mcFocCtrl.Ref / 32767.0f * MOTOR_SPEED_BASE) + 32767);       /* B6-7 rp
+             -m，+32767 */
+1072   2              break;
+1073   2      
+1074   2          case 4:     /* 0x404：NTC 温度 + 配置阈值 + 状态位 */
+1075   2              EXT_SET_I16(g_dbgDat[0], g_dbgDat[1], mcFocCtrl.NTCTempNum + 32767);   /* B0-1 实测 0.1℃，+32
+             -767 */
+1076   2      
+1077   2              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3],
+1078   2                          (uint16)(TRAN2VALUE(g_motor_cfg->drv_temp_high_alarm) + 32767));  /* B2-3 报警阈值
+             - */
+1079   2              EXT_SET_U16(g_dbgDat[4], g_dbgDat[5],
+1080   2                          (uint16)(TRAN2VALUE(g_motor_cfg->drv_temp_high_stop) + 32767));   /* B4-5 停机阈值
+             - */
+1081   2      
+1082   2              /* B6-7 状态位：
+1083   2               *   bit0 报警激活 / bit1 停机激活 / bit2 NTC过温 / bit3 芯片过温
+1084   2               *   bit4 NTC 读数无效 */
+1085   2              st = 0;
+1086   2              if (g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].alarm_active) { st |= 0x01; }
+1087   2              if (g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)  { st |= 0x02; }
+1088   2              if (mcFaultSource == FaultNtcOTErr) { st |= 0x04; }
+1089   2              if (mcFaultSource == FaultTSD)      { st |= 0x08; }
+1090   2              if ((mcFocCtrl.NTCTempNum == NTC_TEMP_ERR) ||
+1091   2                  (mcFocCtrl.NTCTempNum < -400) || (mcFocCtrl.NTCTempNum > 1500))
+1092   2              {
+1093   3                  st |= 0x10;
+1094   3              }
+1095   2              EXT_SET_U16(g_dbgDat[6], g_dbgDat[7], st);
+1096   2              break;
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 19  
+
+1097   2      
+1098   2          case 5:     /* 0x405：故障源 + 运行状态位 + 指令超时计数 + Uq */
+1099   2              /* B0-1 峰岹故障源：0=无 1=硬过流 2=软过流 3=过压 4=欠压
+1100   2               *      5=缺相 6=堵转 7=NTC过温 8=TSD 9=偏置 10=抱闸 */
+1101   2              EXT_SET_U16(g_dbgDat[0], g_dbgDat[1], (uint16)mcFaultSource);
+1102   2      
+1103   2              /* B2-3 运行状态位：
+1104   2               *   bit0 已起机 / bit1 急停 / bit2 启动闸门关闭
+1105   2               *   bit3 电压停机激活 / bit4 电流停机激活 */
+1106   2              st = 0;
+1107   2              if (g_run_state.is_started) { st |= 0x01; }
+1108   2              if (g_run_state.is_estop)   { st |= 0x02; }
+1109   2              if (g_runBlocked)           { st |= 0x04; }
+1110   2              if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active) { st |= 0x08; }
+1111   2              if (g_alarm_monitor.items[ALARM_CURR_HIGH].stop_active) { st |= 0x10; }
+1112   2              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], st);
+1113   2      
+1114   2              /* B4-5 指令超时计数(ms)，累加到 CAN_CMD_TIMEOUT_MS 触发通信超时停机 */
+1115   2              EXT_SET_U16(g_dbgDat[4], g_dbgDat[5], g_canmin_cmd_timeout);
+1116   2      
+1117   2              /* B6-7 Q 轴电压滤波值，+32767（看是否饱和）*/
+1118   2              EXT_SET_I16(g_dbgDat[6], g_dbgDat[7], mcFocCtrl.UqFlt + 32767);
+1119   2              break;
+1120   2      
+1121   2          case 6:     /* 0x406：过压停机诊断 */
+1122   2          {
+1123   3              uint16 st = 0;
+1124   3      
+1125   3              /* B0-1：停机确认计数（每 1ms +1，到 timeout 置位；被清零说明条件不连续）
+             -*/
+1126   3              EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
+1127   3                          g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_cnt);
+1128   3      
+1129   3              /* B2-3：状态位 */
+1130   3              if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active)  { st |= 0x01; }
+1131   3              if (g_alarm_monitor.items[ALARM_VOLT_HIGH].alarm_active) { st |= 0x02; }
+1132   3              if (isCtrlPowOn)                                          { st |= 0x04; }
+1133   3              if (g_run_state.is_started)                               { st |= 0x08; }
+1134   3              if (g_runBlocked)                                         { st |= 0x10; }
+1135   3              EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], st);
+1136   3      
+1137   3              /* B4-5：停机阈值（0.01V） */
+1138   3              EXT_SET_U16(g_dbgDat[4], g_dbgDat[5],
+1139   3                          (uint16)TRAN2VALUE(g_motor_cfg->volt_high_stop));
+1140   3      
+1141   3              /* B6-7：当前电压（0.01V），与 0x401 的 M_Volt 同源 */
+1142   3              EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
+1143   3                          AlarmMonitor_GetInputVoltageCv());
+1144   3              break;
+1145   3          }
+1146   2      
+1147   2          default:
+1148   2              break;
+1149   2          }
+1150   1      }
+1151          
+1152          /* 1ms：计时，到点开一轮。上一轮没发完不重开，避免堆积 */
+1153          void can_dbg_task(void)
+1154          {
+1155   1          if (g_dbgPage != 0) return;
+1156   1          if (++g_dbgTick >= CAN_DEBUG_PERIOD_MS)
+1157   1          {
+C51 COMPILER V9.60.7.0   CANMIN                                                            11/26/2026 11:11:40 PAGE 20  
+
+1158   2              g_dbgTick = 0;
+1159   2              g_dbgPage = 1;
+1160   2          }
+1161   1      }
+1162          
+1163          /* 1ms：发一帧，绝不阻塞 */
+1164          void can_dbg_poll(void)
+1165          {
+1166   1          if (g_dbgPage == 0) return;
+1167   1      
+1168   1          /* 让路判据：直接问硬件发完没有。
+1169   1             不能用 g_canmin_tx_ready —— 那个标志只在 CanMin_Send() 内部刷新，
+1170   1             而 CanMin_Send() 每 100ms 才被状态帧调用一次，平时恒为 0。 */
+1171   1          if (!ReadBit(CAN_SR, TXSUC)) return;        /* 上一帧还没发完 */
+1172   1          if (ReadBit(CAN_SR, TXING)) return;         /* 硬件正在发 */
+1173   1      
+1174   1          can_dbg_build(g_dbgPage);
+1175   1      
+1176   1          /* 只有真正提交成功才推进页号；失败了下一拍重试同一页，不丢帧 */
+1177   1          if (CanMin_HwSend((uint32)(CAN_DBG_ID0 + (g_dbgPage - 1)), g_dbgDat, CAN_FRAME_DATA_LEN))
+1178   1          {
+1179   2              g_dbgPage++;
+1180   2              if (g_dbgPage > CAN_DBG_PAGES)
+1181   2              {
+1182   3                  g_dbgPage = 0;
+1183   3              }
+1184   2          }
+1185   1      }
+1186          
+1187          #endif /* CAN_DEBUG_EN == 1 */
 
 
 MODULE INFORMATION:   STATIC OVERLAYABLE
-   CODE SIZE        =   4084    ----
+   CODE SIZE        =   5110    ----
    CONSTANT SIZE    =   ----    ----
-   XDATA SIZE       =     84      54
+   XDATA SIZE       =     95      58
    PDATA SIZE       =   ----    ----
    DATA SIZE        =   ----    ----
    IDATA SIZE       =   ----    ----

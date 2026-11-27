@@ -1,11 +1,11 @@
-C51 COMPILER V9.60.7.0   ADC                                                               11/13/2026 09:18:18 PAGE 1   
+C51 COMPILER V9.60.7.0   ADC                                                               11/26/2026 11:11:42 PAGE 1   
 
 
 C51 COMPILER V9.60.7.0, COMPILATION OF MODULE ADC
 OBJECT MODULE PLACED IN .\Output\ADC.obj
 COMPILER INVOKED BY: D:\Software\keil\C51\BIN\C51.EXE ..\User\source\Hardware\ADC.c LARGE OMF2 OPTIMIZE(8,SPEED) BROWSE 
-                    -INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) NOINTVECTOR DEBUG
-                    - PRINT(.\Listings\ADC.lst) TABS(2) OBJECT(.\Output\ADC.obj)
+                    -INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) DEBUG PRINT(.\Lis
+                    -tings\ADC.lst) TABS(2) OBJECT(.\Output\ADC.obj)
 
 line level    source
 
@@ -31,7 +31,7 @@ line level    source
   20   1          /********************ADC 端口模拟功能设置************************/
   21   1          SetBit(P2_AN, PIN0);    //AD0 P20 CH open--IU--固定
   22   1          SetBit(P2_AN, PIN3);    //AD1 P23 CH open--IV--固定
-  23   1          SetBit(P2_AN, PIN4);    //AD2 P24 CH open--IV--固定
+  23   1          SetBit(P2_AN, PIN4);    //AD2 P24 CH open--OVP
   24   1          SetBit(P2_AN, PIN5);    //AD3 P25 CH open
   25   1          SetBit(P2_AN, PIN7);    //AD4 P27 CH open--IBUS/IW--固定
   26   1          //  SetBit(P3_AN , PIN2);   //AD5 P32 CH open
@@ -62,7 +62,7 @@ line level    source
 
 
 MODULE INFORMATION:   STATIC OVERLAYABLE
-C51 COMPILER V9.60.7.0   ADC                                                               11/13/2026 09:18:18 PAGE 2   
+C51 COMPILER V9.60.7.0   ADC                                                               11/26/2026 11:11:42 PAGE 2   
 
    CODE SIZE        =     75    ----
    CONSTANT SIZE    =   ----    ----

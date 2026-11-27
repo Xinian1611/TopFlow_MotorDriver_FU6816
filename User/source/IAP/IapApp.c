@@ -256,7 +256,7 @@ void IAPRequestCheck(void)
 	}
 
 	IAPRxFinishFlag = 0;
-	IAPCheckOverTime = 30 * 100;
+	IAPCheckOverTime = 10 * 1000;
 
 	/* 关键：C51 是大端，IAPIdentifyRx.all 的低 4 位才是命令码；
 	   用 bitf.IAPCmd 会读到高 16 位（恒为 0），判断永远不成立 */

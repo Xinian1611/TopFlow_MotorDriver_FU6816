@@ -242,8 +242,8 @@
               </RXB>
               <Ocm1>
                 <Type>0</Type>
-                <StartAddress>0x1800</StartAddress>
-                <Size>0x6700</Size>
+                <StartAddress>0x0</StartAddress>
+                <Size>0x0</Size>
               </Ocm1>
               <Ocm2>
                 <Type>0</Type>
@@ -321,7 +321,7 @@
             <ACallAJmp>0</ACallAJmp>
             <InterruptVectorAddress>0</InterruptVectorAddress>
             <VariousControls>
-              <MiscControls>NOINTVECTOR</MiscControls>
+              <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
               <IncludePath>..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer</IncludePath>
@@ -415,6 +415,16 @@
               <FileName>CanMin.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\source\Application\CanMin.c</FilePath>
+            </File>
+            <File>
+              <FileName>AlarmMonitor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Application\AlarmMonitor.c</FilePath>
+            </File>
+            <File>
+              <FileName>DevConfig.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Application\DevConfig.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -546,15 +556,25 @@
               <FileType>1</FileType>
               <FilePath>..\User\source\Hardware\WDT.c</FilePath>
             </File>
+            <File>
+              <FileName>EEPROM.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Hardware\EEPROM.c</FilePath>
+            </File>
+            <File>
+              <FileName>I2C.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Hardware\I2C.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
           <GroupName>FU68XX_Hardware_Driver</GroupName>
           <Files>
             <File>
-              <FileName>STARTUP_APP1800.A51</FileName>
+              <FileName>STARTUP_FU6816.A51</FileName>
               <FileType>2</FileType>
-              <FilePath>..\User\source\Application\STARTUP_APP1800.A51</FilePath>
+              <FilePath>..\FU68xx_Hardware_Driver\Source\STARTUP_FU6816.A51</FilePath>
             </File>
           </Files>
         </Group>
@@ -565,16 +585,6 @@
               <FileName>README.md</FileName>
               <FileType>5</FileType>
               <FilePath>..\README.md</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>IAP</GroupName>
-          <Files>
-            <File>
-              <FileName>IapApp.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\User\source\IAP\IapApp.c</FilePath>
             </File>
           </Files>
         </Group>

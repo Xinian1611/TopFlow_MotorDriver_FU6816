@@ -21,12 +21,8 @@ void GPIO_Init(void)
     #if (1)
     SetBit(P1_OE , P12);//FICD,下载口复用为GPIO测试引脚 
     GP12 = 1;	
-    SetBit(P0_OE , P07);//测试引脚，Debug用
-    GP07 = 1;		
-    SetBit(P0_OE , P05);//测试引脚，Debug用
-    GP05 = 1;		
-    SetBit(P0_OE , P06);//测试引脚，Debug用
-    GP06 = 0;	
+    /* P0.4/P0.5/P0.6 已分配给 EEPROM（WP/SDA/SCL），不得再当调试脚输出：
+       原来 GP06=0 会把 SCL 永久拉低、GP05=1 会强推 SDA，EEPROM 完全无法通信 */
     #endif	
     SetBit(P1_AN,  HBMOD);//数字强驱动输出模式，输出高时最大输出电流可到20mA，用于Hall的偏置电压输出。输出低的驱动模式与数字输出模式相同。
     SetBit(P1_OE , P13);//HBIAS

@@ -1,11 +1,11 @@
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 1   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 1   
 
 
 C51 COMPILER V9.60.7.0, COMPILATION OF MODULE ADDFUNCTION
 OBJECT MODULE PLACED IN .\Output\AddFunction.obj
 COMPILER INVOKED BY: D:\Software\keil\C51\BIN\C51.EXE ..\User\source\Application\AddFunction.c LARGE OMF2 OPTIMIZE(8,SPE
-                    -ED) BROWSE INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) NOINTV
-                    -ECTOR DEBUG PRINT(.\Listings\AddFunction.lst) TABS(2) OBJECT(.\Output\AddFunction.obj)
+                    -ED) BROWSE INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) DEBUG 
+                    -PRINT(.\Listings\AddFunction.lst) TABS(2) OBJECT(.\Output\AddFunction.obj)
 
 line level    source
 
@@ -62,7 +62,7 @@ line level    source
   51   1          {
   52   2              return (-value);
   53   2          }
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 2   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 2   
 
   54   1          else
   55   1          {
@@ -126,7 +126,7 @@ line level    source
  110   3      
  111   3                  // 转速曲线计算
  112   3                  if (isCtrlPowOn == true)
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 3   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 3   
 
  113   3                  {
  114   4                      if (dutyTemp <= MINPWMDuty)
@@ -190,7 +190,7 @@ line level    source
  171   3                  else // 最大转速运行
  172   3                  {
  173   4                      mcFocCtrl.Ref = MOTOR_SPEED_MAX_RPM;
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 4   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 4   
 
  174   4                  }
  175   3              }
@@ -254,7 +254,7 @@ line level    source
  233   4                      //                else
  234   4                      //                {
  235   4                      //                    mcFocCtrl.FR        = CW;
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 5   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 5   
 
  236   4                      //                }
  237   4                  }
@@ -318,7 +318,7 @@ line level    source
                       }
               #elif (MOTOR_CTRL_MODE == CURRENT_LOOP_CONTROL)
                       {
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 6   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 6   
 
                           mcFocCtrl.Ref = ONOFFTEST_CurrentREF; // 固定相电流赋值
                       }
@@ -382,7 +382,7 @@ line level    source
                                   {
                                       mcRefRamp.OutValue_float = mcFocCtrl.PowerFlt;
                                   }
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 7   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 7   
 
               #elif (MOTOR_CTRL_MODE == UQ_LOOP_CONTROL)
                                   {
@@ -446,7 +446,7 @@ line level    source
                                       }
               #endif
                                       FOC_IQREF = mcFocCtrl.IqRef;
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 8   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 8   
 
                                   }
               #else
@@ -510,7 +510,7 @@ line level    source
                           }
                           else if ((FOC__UQ < Single_Resistor_Mode_SwitchDuty2) && (Flag_Single_Mode == 1))
                           {
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 9   
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 9   
 
                               Flag_Single_Mode = 0;
                               SetReg(FOC_CR1, CSM0 | CSM1, CSM1); // 新单电阻采样配置
@@ -574,7 +574,7 @@ line level    source
  533   2      
  534   2              if (mcFocCtrl.FR == CW)
  535   2              {
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 10  
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 10  
 
  536   3                  mcFocCtrl.AlignAngle += 5;
  537   3                  FOC__THETA = mcFocCtrl.AlignAngle;
@@ -638,7 +638,7 @@ line level    source
  595   3                  if (mcFocCtrl.MDU_TEMP > 32767)
  596   3                  {
  597   4                      mcFocCtrl.align_theta_acc = (MUL0_MCH << 8) + (MUL0_MCL >> 8) + 1;
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 11  
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 11  
 
  598   4                  }
  599   3                  else
@@ -702,7 +702,7 @@ line level    source
                               FOC_EKLPFMIN = OBS_EA_KS2;
                               FOC_EKP = OBSW_KP_GAIN_RUN2; // 估算器里的PI的KP
                               FOC_EKI = OBSW_KI_GAIN_RUN2; // 估算器里的PI的KI
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 12  
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 12  
 
                           }
                           else if (mcFocCtrl.State_Count == (ATO_RAMP_PERIOD << 1))
@@ -766,7 +766,7 @@ line level    source
  716   2              mcFocCtrl.EsValue = MDU_LPF0(FOC__EMF << 2, mcFocCtrl.EsValue, 50); /* -----估算器估算的反�
              -��动势值滤波--- */
  717   2      
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 13  
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 13  
 
  718   2              if (mcState == mcRun)
  719   2              {
@@ -805,106 +805,131 @@ line level    source
              -��波，固定为ADC2----- */
  749   2          }
  750   1      #endif
- 751   1          mcFocCtrl.NTCTempFlt = MDU_LPF0(ADC3_DR, mcFocCtrl.NTCTempFlt, 50); /* -----NTC电压值滤波----- */
- 752   1          mcFocCtrl.UqFlt = MDU_LPF0(FOC__UQ, mcFocCtrl.UqFlt, 50);           /* -----Q轴电压值滤波----- *
+ 751   1          /* NTC 走 AD3(P2.5)：每 1ms 喂一点，满 50 点（=50ms）做一次截尾平均 */
+ 752   1          NTC_TrimPush((uint8)(ADC3_DR >> 7));
+ 753   1          if (NTC_TrimValue() != 0)
+ 754   1          {
+ 755   2              mcFocCtrl.NTCTempFlt = (int16)(NTC_TrimValue() << 7);
+ 756   2          }
+ 757   1          else
+ 758   1          {
+ 759   2              mcFocCtrl.NTCTempFlt = MDU_LPF0(ADC3_DR, mcFocCtrl.NTCTempFlt, 50);  /* 头 50ms 用 LPF 兜底 */
+ 760   2          }
+ 761   1          mcFocCtrl.UqFlt = MDU_LPF0(FOC__UQ, mcFocCtrl.UqFlt, 50);           /* -----Q轴电压值滤波----- *
              -/
- 753   1          mcFocCtrl.UdFlt = MDU_LPF0(FOC__UD, mcFocCtrl.UdFlt, 50);           /* -----D轴电压值滤波----- *
+ 762   1          mcFocCtrl.UdFlt = MDU_LPF0(FOC__UD, mcFocCtrl.UdFlt, 50);           /* -----D轴电压值滤波----- *
              -/
- 754   1      
- 755   1          mcFocCtrl.MCU_TEMP = TSD_Gain(); // 获取芯片内部温度
- 756   1      
- 757   1          /* 获取调速信号，不同调速模式(PWMMODE,NONEMODE,SREFMODE,KEYSCANMODE)的目标值修改 */
- 758   1          TargetRef_Process();
- 759   1      
- 760   1          CanMin_ApplyCmd();      /* 最小 CAN 指令 -> 给定（无指令时不干预） */
- 761   1          
- 762   1          /* 故障保护函数功能，如过欠压保护、启动保护、缺相、堵转等 */
- 763   1          Fault_Detection();
- 764   1          /* 启动ATO控制，环路响应，如速度环、转矩环、功率环等 */
- 765   1          Speed_response();
- 766   1          /* 电机启动ATO爬坡函数处理  */
- 767   1          ATORamp();
- 768   1          /* 电机状态机的时序处理 */
- 769   1          if (mcFocCtrl.State_Count > 0)
- 770   1          {
- 771   2              mcFocCtrl.State_Count--;
- 772   2          }
- 773   1          /* PWM信号滤波 */
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 14  
+ 763   1      
+ 764   1          mcFocCtrl.MCU_TEMP = TSD_Gain(); // 获取芯片内部温度
+ 765   1      
+ 766   1          /* 获取调速信号，不同调速模式(PWMMODE,NONEMODE,SREFMODE,KEYSCANMODE)的目标值修改 */
+ 767   1          TargetRef_Process();
+ 768   1      
+ 769   1          CanMin_ApplyCmd();      /* 最小 CAN 指令 -> 给定（无指令时不干预） */
+ 770   1          
+ 771   1          /* 故障保护函数功能，如过欠压保护、启动保护、缺相、堵转等 */
+ 772   1          Fault_Detection();
+ 773   1          /* 启动ATO控制，环路响应，如速度环、转矩环、功率环等 */
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 14  
 
- 774   1          if (mcPwmInput.MotorOnFilter > 0)
- 775   1          {
- 776   2              mcPwmInput.MotorOnFilter--;
- 777   2          }
- 778   1          if (mcPwmInput.MotorOffFilter > 0)
+ 774   1          Speed_response();
+ 775   1          /* 电机启动ATO爬坡函数处理  */
+ 776   1          ATORamp();
+ 777   1          /* 电机状态机的时序处理 */
+ 778   1          if (mcFocCtrl.State_Count > 0)
  779   1          {
- 780   2              mcPwmInput.MotorOffFilter--;
+ 780   2              mcFocCtrl.State_Count--;
  781   2          }
- 782   1          /* LIN信号延时发送 */
- 783   1          if (EOP.TxCnt)
- 784   1              EOP.TxCnt--;
- 785   1      
- 786   1      /* 预定位控制 */
- 787   1      #if (ALIGN_MOME != ALIGN_DSIABLE)
- 788   1          if (mcState == mcAlign)
- 789   1          {
- 790   2              Motor_Align_Angle();
- 791   2          }
- 792   1      #endif
- 793   1      
- 794   1          /* LIN状态检查 */
- 795   1          if (LS.State == 1)
- 796   1          {
- 797   2              LS.OverTimeCnt++;
- 798   2          }
- 799   1          else
- 800   1          {
- 801   2              LS.BusLostCnt++;
- 802   2          }
- 803   1          if (LS.OverTimeCnt >= LIN_Message_OverTime)
- 804   1          {
- 805   2              ClrBit(LIN_CSR, LINEN);
- 806   2              SetBit(LIN_CSR, LINEN); // 重启更新LIN波特率
- 807   2              LS.State = 0;
- 808   2              LS.OverTimeCnt = 0;
- 809   2              LS.BusLostCnt = 0;
- 810   2          }
- 811   1          if (LS.BusLostCnt >= LIN_Bus_OverTime)
- 812   1          {
- 813   2              ClrBit(LIN_CSR, LINEN);
- 814   2              SetBit(LIN_CSR, LINEN); // 重启更新LIN波特率
- 815   2              LS.State = 0;
- 816   2              LS.OverTimeCnt = 0;
- 817   2              LS.BusLostCnt = 0;
- 818   2          }
- 819   1          /*-------------*/
- 820   1      }
- 821          
- 822          uint16 SqrtUDQ(int16 sqrtUd, int16 sqrtUq)
- 823          {
- 824   1          SCAT2_COS = sqrtUd;
- 825   1          SCAT2_SIN = sqrtUq;
- 826   1          SMDU_RunBlock(2, ATAN);
- 827   1          return SCAT2_RES1;
- 828   1      }
- 829          
- 830          void SinCal(int16 Ref, int16 Theta, int16 *Sin, int16 *Cos)
- 831          {
- 832   1          SCAT3_COS = Ref;
- 833   1          SCAT3_SIN = 0;
- 834   1          SCAT3_THE = Theta;
- 835   1          SMDU_RunBlock(3, SIN_COS);
-C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/13/2026 09:18:17 PAGE 15  
+ 782   1          /* PWM信号滤波 */
+ 783   1          if (mcPwmInput.MotorOnFilter > 0)
+ 784   1          {
+ 785   2              mcPwmInput.MotorOnFilter--;
+ 786   2          }
+ 787   1          if (mcPwmInput.MotorOffFilter > 0)
+ 788   1          {
+ 789   2              mcPwmInput.MotorOffFilter--;
+ 790   2          }
+ 791   1          /* LIN信号延时发送 */
+ 792   1          if (EOP.TxCnt)
+ 793   1              EOP.TxCnt--;
+ 794   1      
+ 795   1      /* 预定位控制 */
+ 796   1      #if (ALIGN_MOME != ALIGN_DSIABLE)
+ 797   1          if (mcState == mcAlign)
+ 798   1          {
+ 799   2              Motor_Align_Angle();
+ 800   2          }
+ 801   1      #endif
+ 802   1      
+ 803   1          /* LIN状态检查 */
+ 804   1          if (LS.State == 1)
+ 805   1          {
+ 806   2              LS.OverTimeCnt++;
+ 807   2          }
+ 808   1          else
+ 809   1          {
+ 810   2              LS.BusLostCnt++;
+ 811   2          }
+ 812   1          if (LS.OverTimeCnt >= LIN_Message_OverTime)
+ 813   1          {
+ 814   2              ClrBit(LIN_CSR, LINEN);
+ 815   2              SetBit(LIN_CSR, LINEN); // 重启更新LIN波特率
+ 816   2              LS.State = 0;
+ 817   2              LS.OverTimeCnt = 0;
+ 818   2              LS.BusLostCnt = 0;
+ 819   2          }
+ 820   1          if (LS.BusLostCnt >= LIN_Bus_OverTime)
+ 821   1          {
+ 822   2              ClrBit(LIN_CSR, LINEN);
+ 823   2              SetBit(LIN_CSR, LINEN); // 重启更新LIN波特率
+ 824   2              LS.State = 0;
+ 825   2              LS.OverTimeCnt = 0;
+ 826   2              LS.BusLostCnt = 0;
+ 827   2          }
+ 828   1          /*-------------*/
+ 829   1      
+ 830   1          /* 告警扫描：12 路阈值/延时/使能 -> 故障码 + 停机联锁（UD 放在 1ms 任务末尾�
+             -�� */
+ 831   1          AlarmMonitor_Process();
+ 832   1      
+ 833   1          /* 告警停机联锁：电压高 / 驱动温度高 达到停机阈值 -> 主动走正常停机流程�
+             -��
+C51 COMPILER V9.60.7.0   ADDFUNCTION                                                       11/26/2026 11:11:40 PAGE 15  
 
- 836   1          *Cos = SCAT3_RES1;
- 837   1          *Sin = SCAT3_RES2;
- 838   1      }
+ 834   1             原来这段由 MotorCtrl_Update() 负责，但该函数是空桩且未接入工程，所以在这�
+             -��补上。
+ 835   1             CanMin_SetRun(0) 会清 is_started / ref / 换向刹车，随后 CanMin_ApplyCmd() 会把
+ 836   1             isCtrlPowOn 拉低，状态机走 mcStop 正常减速停机。 */
+ 837   1          if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active ||
+ 838   1              g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)
+ 839   1          {
+ 840   2              CanMin_SetRun(0);
+ 841   2          }
+ 842   1      }
+ 843          
+ 844          uint16 SqrtUDQ(int16 sqrtUd, int16 sqrtUq)
+ 845          {
+ 846   1          SCAT2_COS = sqrtUd;
+ 847   1          SCAT2_SIN = sqrtUq;
+ 848   1          SMDU_RunBlock(2, ATAN);
+ 849   1          return SCAT2_RES1;
+ 850   1      }
+ 851          
+ 852          void SinCal(int16 Ref, int16 Theta, int16 *Sin, int16 *Cos)
+ 853          {
+ 854   1          SCAT3_COS = Ref;
+ 855   1          SCAT3_SIN = 0;
+ 856   1          SCAT3_THE = Theta;
+ 857   1          SMDU_RunBlock(3, SIN_COS);
+ 858   1          *Cos = SCAT3_RES1;
+ 859   1          *Sin = SCAT3_RES2;
+ 860   1      }
 
 
 MODULE INFORMATION:   STATIC OVERLAYABLE
-   CODE SIZE        =   3191    ----
+   CODE SIZE        =   3253    ----
    CONSTANT SIZE    =   ----    ----
-   XDATA SIZE       =    137      14
+   XDATA SIZE       =    139      14
    PDATA SIZE       =   ----    ----
    DATA SIZE        =   ----    ----
    IDATA SIZE       =   ----    ----

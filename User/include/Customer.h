@@ -39,10 +39,12 @@
 /* ---- 电机型号选择：改 MOTOR_SELECT 即可切换整套电机参数 ---- */
 #define MOTOR_12V_600W                 (1)
 #define MOTOR_24V_1200W                (2)
-#define MOTOR_36V_2400W                (3)
+#define MOTOR_36V_2160W                (3)
+#define MOTOR_36V_2880W                (4)
+#define MOTOR_36V_5000W                (5)
 
 #ifndef MOTOR_SELECT
-#define MOTOR_SELECT                   MOTOR_36V_2400W     ///< 当前选用的电机
+#define MOTOR_SELECT                   MOTOR_36V_2160W     ///< 当前选用的电机
 #endif
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
@@ -71,7 +73,7 @@
 #define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
 
-#elif (MOTOR_SELECT == MOTOR_36V_2400W)
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
 /* ---- 36V 2400W ---- */
 #define Pole_Pairs                     (7.0)                                    ///<      电机 极对数
 #define RS                             (0.0163)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
@@ -85,7 +87,7 @@
 
 
 #else
-#error "MOTOR_SELECT invalid: MOTOR_12V_600W / MOTOR_24V_1200W / MOTOR_36V_2400W"
+#error "MOTOR_SELECT invalid: MOTOR_12V_600W / MOTOR_24V_1200W / MOTOR_36V_2160W"
 #endif
 /* ----------------------------------------------------------------------------------------------------------------------------
                                              3.电流采样参数                                                   
@@ -126,7 +128,7 @@
  * @param (VREF4_5)       参考电压设置为4.5V
  * @param (VREF5_0)       参考电压设置为5.0V
  */
-#define HW_ADC_VREF                    (VREF4_5)        ///< (V)  ADC参考电压
+#define HW_ADC_VREF                    (VREF5_0)        ///< (V)  ADC参考电压
 
 /**
  * 电流采样模式选择
@@ -375,18 +377,18 @@
 #define LOOP_TIME                       (1)                 ///< (ms) 外环环调节周期,默认为 1m
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
-#define MOTOR_SPEED_MIN_RPM            S_Value(150.0)        ///< (RPM) 运行最小转速
+#define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
 #define MOTOR_SPEED_MAX_RPM            S_Value(1100.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速  
 #elif (MOTOR_SELECT == MOTOR_24V_1200W)
 /* ---- 24V 1200W ---- */
-#define MOTOR_SPEED_MIN_RPM            S_Value(150.0)        ///< (RPM) 运行最小转速
+#define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
 #define MOTOR_SPEED_MAX_RPM            S_Value(1385.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 
-#elif (MOTOR_SELECT == MOTOR_36V_2400W)
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
 /* ---- 36V 2400W ---- */
-#define MOTOR_SPEED_MIN_RPM            S_Value(150.0)        ///< (RPM) 运行最小转速
+#define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
 #define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #endif
@@ -403,7 +405,7 @@
 /* ---- 24V 1200W ---- */
 #define SOUTMAX                        I_Value(70.0)        ///< (A) 外环电流最大限幅值
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
-#elif (MOTOR_SELECT == MOTOR_36V_2400W)
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
 /* ---- 36V 2400W ---- */
 #define SOUTMAX                        I_Value(90.0)        ///< (A) 外环电流最大限幅值
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值

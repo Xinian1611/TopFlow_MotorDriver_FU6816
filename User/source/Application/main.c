@@ -14,9 +14,10 @@
 ********************************************************************************/
 #include <MyProject.h>
 #include <SanityCheck.h>
-#include "IapApp.h"
 
 uint8 data g_1mTick = 0;  ///< 1ms滴答信号，每隔1ms在SYSTICK定时器被置1，需在大循环使用处清零
+static uint16 data g_ms    = 0;   /* 1ms 计数 */
+static uint16 data g_ntcLast = 0; /* NTC 换算 20ms 节拍 */
 
 
 /**
@@ -184,25 +185,31 @@ void VREFConfigInit(void)
 void main(void)
 {
     uint16 PowerUpCnt = 0;
-    
+
+    /* 必须先配 500ms 看门狗：SoftwareInit 之前要读 96B EEPROM（软 I2C，数十 ms），
+       默认 ~8ms 会在读参数途中复位 MCU */
+    WatchDogConfig(500);
+
     /* ----- 上电空指令延时 等待系统稳定 ----- */
     for (PowerUpCnt = 0; PowerUpCnt < SystemPowerUpTime; PowerUpCnt++);
     
-    /* ----- 部分变量初始化 ----- */
+    /* ----- 1) 读 EEPROM 参数，建立 g_motor_cfg（内部会调 EEPROM_Init） ----- */
+    DevConfig_LoadParam();
+    DevConfig_ApplySpeedPI();
+
+    /* ----- 2) 电机变量初始化 ----- */
     SoftwareInit();
+
+    /* ----- 3) 告警模块初始化（依赖 g_motor_cfg，必须在 1) 之后） ----- */
+    AlarmMonitor_Init();
 	
     /* ----- 硬件初始化，配置MCU外设 ----- */
     HardwareInit();
     /* ----- debug配置(SPI调试)，量产程序可以删除 ----- */
     DebugSet();
-    /* ----- OTA：读参数页地址 + 清 IAP 状态 ----- */
-    IAPData_Init();
-    
+
     while (1)
     {
-        /* ----- OTA：Check 应答 / cmd9 停机后擦标志复位 ----- */
-        IAPRequestCheck();
-
         /* -----获取电流采样偏置电压----- */
         if (!mcCurOffset.OffsetFlag)
         {
@@ -220,9 +227,23 @@ void main(void)
             GP12 = ~GP12;       //FICD,下载口复用为GPIO测试引脚 
             WatchDogRefresh();  //喂狗,若不喂狗则MCU复位
             TickCycle_1ms();
-            CanMin_Poll();          /* 最小 CAN：收指令 + 发日志 */
-            IAPTick1ms();           /* OTA 握手 3s + 停机等待 3s 倒计时 */
+            CanMin_Poll();          /* 最小 CAN：收指令 + 发状态帧 */
+
+            /* CAN 观测帧 0x401~0x405：先计时开轮，再每 ms 发一帧（不阻塞）*/
+            #if (CAN_DEBUG_EN == 1)
+            can_dbg_task();
+            can_dbg_poll();
+            #endif
+
+            /* NTC 温度换算：20ms 一次（查表 + 除法不进 1ms 关键路径）*/
+            if ((uint16)(g_ms - g_ntcLast) >= 20)
+            {
+                g_ntcLast = g_ms;
+                Motor_MD_Sample();
+            }
+
             g_1mTick = 0;
+            g_ms++;
         }
     }
 }

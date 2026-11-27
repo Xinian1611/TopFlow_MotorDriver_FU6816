@@ -94,4 +94,14 @@ void CanMin_SetTarget(uint16 current, uint16 speed);
 /* IAP 专用：ID 虽 <=0x7FF，但必须发 29 位扩展帧；返回 1=已提交发送 */
 uint8 CanMin_IapSend(uint16 can_id, uint8 *dat, uint8 len);
 
+/* 故障码回写接口（实现在 CanMin.c；AlarmMonitor.c 调用） */
+extern void ext_set_fault(uint8 level, uint8 cod);
+extern void ext_clear_fault(void);
+
+/* CAN 观测帧（0x401~0x405）：1ms 里先 task 后 poll */
+#if (CAN_DEBUG_EN == 1)
+extern void can_dbg_task(void);
+extern void can_dbg_poll(void);
+#endif
+
 #endif /* __CANMIN_H__ */

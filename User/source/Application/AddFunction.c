@@ -748,7 +748,16 @@ void TickCycle_1ms(void)
         mcFocCtrl.mcDcbusFlt = MDU_LPF0(ADC2_DR, mcFocCtrl.mcDcbusFlt, 50); /* -----外部母线电压值滤波，固定为ADC2----- */
     }
 #endif
-    mcFocCtrl.NTCTempFlt = MDU_LPF0(ADC3_DR, mcFocCtrl.NTCTempFlt, 50); /* -----NTC电压值滤波----- */
+    /* NTC 走 AD3(P2.5)：每 1ms 喂一点，满 50 点（=50ms）做一次截尾平均 */
+    NTC_TrimPush((uint8)(ADC3_DR >> 7));
+    if (NTC_TrimValue() != 0)
+    {
+        mcFocCtrl.NTCTempFlt = (int16)(NTC_TrimValue() << 7);
+    }
+    else
+    {
+        mcFocCtrl.NTCTempFlt = MDU_LPF0(ADC3_DR, mcFocCtrl.NTCTempFlt, 50);  /* 头 50ms 用 LPF 兜底 */
+    }
     mcFocCtrl.UqFlt = MDU_LPF0(FOC__UQ, mcFocCtrl.UqFlt, 50);           /* -----Q轴电压值滤波----- */
     mcFocCtrl.UdFlt = MDU_LPF0(FOC__UD, mcFocCtrl.UdFlt, 50);           /* -----D轴电压值滤波----- */
 
@@ -817,6 +826,19 @@ void TickCycle_1ms(void)
         LS.BusLostCnt = 0;
     }
     /*-------------*/
+
+    /* 告警扫描：12 路阈值/延时/使能 -> 故障码 + 停机联锁（UD 放在 1ms 任务末尾） */
+    AlarmMonitor_Process();
+
+    /* 告警停机联锁：电压高 / 驱动温度高 达到停机阈值 -> 主动走正常停机流程。
+       原来这段由 MotorCtrl_Update() 负责，但该函数是空桩且未接入工程，所以在这里补上。
+       CanMin_SetRun(0) 会清 is_started / ref / 换向刹车，随后 CanMin_ApplyCmd() 会把
+       isCtrlPowOn 拉低，状态机走 mcStop 正常减速停机。 */
+    if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active ||
+        g_alarm_monitor.items[ALARM_DRV_TEMP_HIGH].stop_active)
+    {
+        CanMin_SetRun(0);
+    }
 }
 
 uint16 SqrtUDQ(int16 sqrtUd, int16 sqrtUq)

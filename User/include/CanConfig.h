@@ -6,7 +6,7 @@
  *  一句话说明
  * ----------------------------------------------------------------------------
  *  本模块只做两件事：
- *     ① 收“指令报文”0x042CF081（8 字节），解析成 g_run_state 里的电机目标；
+ *     ① 收“指令报文”0x042CF081（8 字节），解析成 ；里的电机目标；
  *     ② 发“状态报文”0x062CF081（8 字节），150ms 一帧。
  *  不使用 CAN 中断（CAN_IER 全 0），由 1ms 任务轮询收发。
  *  原 CAN.c / CAN.h / Interrupt.c 一行未改，CAN_INT 仍然存在但不会触发。
@@ -113,5 +113,15 @@
 /* 非零指令的最小转速 = Customer.h 的 MOTOR_SPEED_MIN_RPM
  * 低于它电机稳不住（速度环输出被 SOUTMIN=1.5A 顶住，实际会跑到 150rpm 左右）。 */
 #define CAN_MIN_RPM             CAN_RPM_FROM_Q15(MOTOR_SPEED_MIN_RPM)
+
+/* ---- 6. 调试观测帧（标准帧 0x401~0x405，DLC=8，大端）----
+ *  与 UD 的 0x101~0x105 内容基本一致，仅第 2 页换成 CAN 通信统计。
+ *  0x401 电压/电流/故障 | 0x402 CAN统计 | 0x403 状态机/转速
+ *  0x404 NTC温度/阈值    | 0x405 故障源/运行位/超时/Uq
+ *  改 CAN_DEBUG_EN 为 0 可整体裁掉，不占代码空间 */
+#define CAN_DEBUG_EN                (1)
+#define CAN_DEBUG_PERIOD_MS         (100)     /* 每 100ms 轮发一轮 */
+#define CAN_DBG_PAGES               (6)       /* 页数：0x401..0x405 */
+#define CAN_DBG_ID0                 (0x401)   /* 第 1 页 ID，后续 +1 */
 
 #endif /* __CAN_CONFIG_H__ */

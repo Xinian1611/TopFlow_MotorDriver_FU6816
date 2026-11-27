@@ -1,11 +1,11 @@
-C51 COMPILER V9.60.7.0   CRC                                                               11/12/2026 16:48:41 PAGE 1   
+C51 COMPILER V9.60.7.0   CRC                                                               11/26/2026 10:39:06 PAGE 1   
 
 
 C51 COMPILER V9.60.7.0, COMPILATION OF MODULE CRC
 OBJECT MODULE PLACED IN .\Output\CRC.obj
 COMPILER INVOKED BY: D:\Software\keil\C51\BIN\C51.EXE ..\User\source\Hardware\CRC.c LARGE OMF2 OPTIMIZE(8,SPEED) BROWSE 
-                    -INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) NOINTVECTOR DEBUG
-                    - PRINT(.\Listings\CRC.lst) TABS(2) OBJECT(.\Output\CRC.obj)
+                    -INCDIR(..\User\include;..\FU68xx_Hardware_Driver\Include;..\User\source\IAP;..\User\source\RingBuffer) DEBUG PRINT(.\Lis
+                    -tings\CRC.lst) TABS(2) OBJECT(.\Output\CRC.obj)
 
 line level    source
 
@@ -62,7 +62,7 @@ MODULE INFORMATION:   STATIC OVERLAYABLE
    BIT SIZE         =   ----    ----
    EDATA SIZE       =   ----    ----
    HDATA SIZE       =   ----    ----
-C51 COMPILER V9.60.7.0   CRC                                                               11/12/2026 16:48:41 PAGE 2   
+C51 COMPILER V9.60.7.0   CRC                                                               11/26/2026 10:39:06 PAGE 2   
 
    XDATA CONST SIZE =   ----    ----
    FAR CONST SIZE   =   ----    ----

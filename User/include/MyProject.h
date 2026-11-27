@@ -38,6 +38,7 @@
 #include <TIMER.h>
 #include <DMA.h>
 #include <Lin.h>
+#include <I2C.H>
 #include <Can.h>
 #include <FU68xx_6_Flash.h>
 #include "WDT_INIT.h"
@@ -51,5 +52,9 @@
 #include <BEMFDetect.h>
 #include <SquStart.h>
 #include <CanMin.h>
-#include <IapApp.h>      /* IAPTick1ms 原型 */
+
+#include <I2C.H>          /* 软件 I2C：P0.6=SCL / P0.5=SDA（EEPROM 用）*/
+#include <EEPROM.h>       /* BL24C256A EEPROM 驱动 */
+#include <DevConfig.h>    /* 设备配置：g_motor_cfg / DevConfig_LoadParam */
+#include <AlarmMonitor.h> /* 告警监控：AlarmMonitor_Init / AlarmMonitor_Process */
 #endif

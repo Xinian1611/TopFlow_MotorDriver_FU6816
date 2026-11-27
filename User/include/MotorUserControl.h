@@ -25,10 +25,10 @@
 #define MOTOR_TYPE_NONE                         0
 #define MOTOR_12V_600W                          1
 #define MOTOR_24V_1200W                         2
-#define MOTOR_36V_2400W                         3
+#define MOTOR_36V_2160W                         3
 #define MOTOR_TYPE_MAX                          4
 
-#define MOTOR_SELECT                            MOTOR_36V_2400W
+#define MOTOR_SELECT                            MOTOR_36V_2160W
 #define SPEED_PRECISION                         (1)
 #define MAX_SPEED                               (1800)
 #define IDLE_SPEED                              (150)

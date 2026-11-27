@@ -31,10 +31,15 @@ void MC_Control(void)
     {
         case mcReady:
             Motor_Ready();
+            /* 启动闸门：故障刚清除时禁止立即重启，等母线电流衰减 + 延时满足 */
+            if (g_runBlocked)
+            {
+                break;
+            }
             if ((mcCurOffset.OffsetFlag == 1) && (isCtrlPowOn == true))
             {
                 mcState = mcInit;
-                mcCurOffset.OffsetFlag  = 0;//每次启动时重新采集一次偏置电压，受温度的影响，高低温硬件偏置会有所变化
+                mcCurOffset.OffsetFlag  = 0;
                 mcCurOffset.OffsetCount = 0;
             }
             else
