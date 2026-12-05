@@ -7,8 +7,6 @@
 
 #include <MyProject.h>
 #include "Iap_Common.h"		//IAP数据在Flash中存储的位置定义
-#include <CAN.h>
-#include "RingBuffer.h"
 
 //#define IPADataType_EEPROM
 #define IPADataType_FLASH
@@ -28,6 +26,10 @@
 #define IAP_ID_MASK                        0xFFFFF800UL
 
 #define IAP_DEFAULT_STATION                1        /* 空片/参数无效时的默认地址 */
+
+/* MOTOR_DEV_NUM → OTA 站号：驱动板=4 */
+#define IAP_STATION_ID                   4
+
 #define IAP_HS_TIMEOUT_MS                  3000     /* cmd1 后 3s 内才认 cmd9 */
 
 //函数返回值定义-------------------------------------------------------------

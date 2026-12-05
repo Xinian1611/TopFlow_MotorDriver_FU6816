@@ -3,7 +3,7 @@
 union IAP_IDENTIFY IAPIdentifyTx,IAPIdentifyRx;
 
 uint16_t IAPCheckOverTime = 0;          /* 原来是 float 秒；现在当 1ms 倒计时用 */
-uint16_t Station_ID       = 4;          /* 空片默认地址（与上位机约定）；IAPData_Init 会用参数页的值覆盖 */
+uint16_t Station_ID       = 5;          /* 空片默认地址（与上位机约定）；IAPData_Init 会用参数页的值覆盖 */
 uint8_t  IAPRxFinishFlag  = 0;
 
 // uint8_t FlashData_Page[STM_FLASH_PAGE_SIZE];
@@ -16,18 +16,16 @@ uint8_t  IAPRxFinishFlag  = 0;
 //------------------------------------------------------------------------------------
 void IAPData_Init(void)
 {
-	Station_ID = ReadCANID();                       /* 读 0x1708，读不到返回 0 */
-	if((0 == Station_ID) || (Station_ID > 7))       /* 合法地址只有 1~7 */
-		Station_ID = 1;
+    Station_ID = IAP_STATION_ID;        /* App 自己保留的站号：转向5/升降6/折叠7 */
 
-	IAPIdentifyTx.all  = IAP_ID_BUILD(Station_ID, 0);   /* 本机基址，命令位=0 */
-	IAPIdentifyRx.all  = IAPIdentifyTx.all;
+    IAPIdentifyTx.all = IAP_ID_BUILD(Station_ID, 0);
+    IAPIdentifyRx.all = IAPIdentifyTx.all;
 
-	/* 参数区与当前 ID 不一致（空/校验错/旧格式）→ 立即写回，与电源板一致 */
-	IAPIDUpdate();
+    /* 参数页只是副本：被擦了/写成 1 了，这里统一写回 App 的站号 */
+    IAPIDUpdate();
 
-	IAPCheckOverTime = 0;
-	IAPRxFinishFlag  = 0;
+    IAPCheckOverTime = 0;
+    IAPRxFinishFlag  = 0;
 }
 
 #ifdef IPADataType_FLASH
@@ -179,7 +177,8 @@ int16_t IAPIDUpdate(void)
 
 	/* 1) 先看 ID 是不是已经一致 */
 	STMFLASH_ReadBuff(IAPID_FLASH_OFFSET,(uint32_t*)TempData,8);
-	/* 按大端拼装（与 ReadCANID / param.a51 一致） */
+	/* 按大端拼装（与 ReadCANID / param.a51 一致）：
+	 * TempData[2..5] = 55 AA 后面的 4 字节地址，(addr<<4) 大端存放 */
 	temp32 = ((uint32_t)TempData[2] << 24) | ((uint32_t)TempData[3] << 16) |
 	         ((uint32_t)TempData[4] << 8)  | ((uint32_t)TempData[5]);
 	for(i=0;i<6;i++)
@@ -197,7 +196,7 @@ int16_t IAPIDUpdate(void)
 	crcdata = 0;
 	WriteBuff[8]  = 0x55;
 	WriteBuff[9]  = 0xaa;
-	/* 按大端写：(addr<<4) 4 字节，高字节在前 */
+	/* 按大端写：(addr<<4) 的 4 字节，高字节在前，与 ReadCANID 对应 */
 	WriteBuff[10] = (uint8_t)((IAPIdentifyTx.all >> 24) & 0xFF);
 	WriteBuff[11] = (uint8_t)((IAPIdentifyTx.all >> 16) & 0xFF);
 	WriteBuff[12] = (uint8_t)((IAPIdentifyTx.all >> 8)  & 0xFF);
@@ -234,7 +233,7 @@ static void IAPSendCheck(void)
 	buf[6] = 0;
 	buf[7] = 0;
 
-	(void)CanMin_IapSend(IAP_ID_BUILD(Station_ID, OnlineCheck), buf, 8);  /* IAP 帧必须扩展帧 */
+	(void)CanMin_IapSend(IAP_ID_BUILD(Station_ID, OnlineCheck), buf, 8);  /* 等 TXSUC 再发 */
 }
 
 //------------------------------------------------------------------------------------
@@ -256,7 +255,7 @@ void IAPRequestCheck(void)
 	}
 
 	IAPRxFinishFlag = 0;
-	IAPCheckOverTime = 30 * 100;
+	IAPCheckOverTime = 10 * 1000;
 
 	/* 关键：C51 是大端，IAPIdentifyRx.all 的低 4 位才是命令码；
 	   用 bitf.IAPCmd 会读到高 16 位（恒为 0），判断永远不成立 */
@@ -271,19 +270,10 @@ void IAPRequestCheck(void)
 	{
 		if(OnlineCheck == cmd)
 		{
-			#ifdef IPADataType_FLASH
-			EA = 0;
-			#endif
-
-			if(CPDD_TRUE == IAPIDUpdate())
-				UpdateFlag = 1;
-
-			#ifdef IPADataType_FLASH
-			EA = 1;
-			#endif
+			UpdateFlag = 1;             /* 不再调 IAPIDUpdate()：参数页无效时会把 1 写死 */
 		}
 	}
-		else
+	else
 	{
 		if((ExcuteApp == cmd) || (0x0F == cmd))
 		{

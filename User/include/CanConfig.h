@@ -6,7 +6,7 @@
  *  一句话说明
  * ----------------------------------------------------------------------------
  *  本模块只做两件事：
- *     ① 收“指令报文”0x042CF081（8 字节），解析成 g_run_state 里的电机目标；
+ *     ① 收“指令报文”0x042CF081（8 字节），解析成 ；里的电机目标；
  *     ② 发“状态报文”0x062CF081（8 字节），150ms 一帧。
  *  不使用 CAN 中断（CAN_IER 全 0），由 1ms 任务轮询收发。
  *  原 CAN.c / CAN.h / Interrupt.c 一行未改，CAN_INT 仍然存在但不会触发。
@@ -62,7 +62,8 @@
 #define CAN_SYS_NUM                 (0)
 #define CAN_MAIN_CAT                (11)
 #define CAN_SUB_CAT                 (15)
-#define CAN_DEV_NUM                 (1)
+/* 设备号：1//1=转向 2=升降 3=折叠（UpDown 三块板），0=主驱动板。 */
+#define CAN_DEV_NUM                 (0)
 
 /* ==========================================================================
  *  四、报文 ID（用 CanProtocol.h 的 EXTID_BUILD 拼出来）
@@ -96,8 +97,16 @@
 #define CAN_RX_PER_TICK             (2)
 
 /* 指令超时（ms）：0 = 关闭（台架调试推荐）
- * >0 = 超过该时间没收到有效指令，就自动停机（is_started=0） */
+ * >0 = 起机后超过该时间没收到有效指令，就自动停机（is_started=0） */
 #define CAN_CMD_TIMEOUT_MS          (5000)
+
+/* 通信超时停机的锁存策略（超时停机之后的行为）
+ *   1 = 硬锁存（默认，安全）：停机后进入故障锁存态 —— 起机/停机/解除急停/
+ *       工作模式/目标给定，所有 CAN 指令一律不响应；状态帧 Byte0 恒为 STOP、
+ *       Byte7 恒为 0x87；只有复位 / 重新上电才解除。
+ *   0 = 软锁存（老行为）：重新收到一帧有效指令就清 0x87，可以再次起机。
+ * 台架上要反复验证时改成 0 即可，CanMin.c 不用动。 */
+#define CAN_CMD_TIMEOUT_LOCK        (0)
 
 /* ==========================================================================
  *  六、指令目标值标定
@@ -113,5 +122,37 @@
 /* 非零指令的最小转速 = Customer.h 的 MOTOR_SPEED_MIN_RPM
  * 低于它电机稳不住（速度环输出被 SOUTMIN=1.5A 顶住，实际会跑到 150rpm 左右）。 */
 #define CAN_MIN_RPM             CAN_RPM_FROM_Q15(MOTOR_SPEED_MIN_RPM)
+
+/* ---- 6. 调试观测帧（0x401~0x406，DLC=8，标准帧）----
+ *  CAN_DEBUG_EN 是总开关；每页再单独开关，1=发，0=跳过不发。
+ *  只发你要看的那几帧 → 总线负载低、每页刷新更快。
+ *    0x401 M_Volt/Ibus/IAMAX/Iq
+ *    0x402 收发统计 RxFrames/RxCmdOk/TxFrames/TxBusy
+ *    0x403 McState/CtrlMode/Speed/Ref
+ *    0x404 NTC 温度/告警/停机/标志
+ *    0x405 FaultSrc/RunFlags/CmdTimeout/Liq
+ *    0x406 StopCnt/AlarmFlags/VoltStop/VoltNow          */
+#define CAN_DEBUG_EN                (1)
+#define CAN_DEBUG_PERIOD_MS         (100)     /* 每 100ms 起一轮 */
+
+#define CAN_DBG_EN_PAGE1            (1)       /* 0x401 */
+#define CAN_DBG_EN_PAGE2            (1)       /* 0x402 */
+#define CAN_DBG_EN_PAGE3            (1)       /* 0x403 */
+#define CAN_DBG_EN_PAGE4            (1)       /* 0x404 */
+#define CAN_DBG_EN_PAGE5            (1)       /* 0x405 */
+#define CAN_DBG_EN_PAGE6            (1)       /* 0x406 */
+/* 想只留 3 帧就这么写：PAGE1=1, PAGE3=1, PAGE5=1，其余 0 */
+
+#define CAN_DBG_PAGE_MASK           ( (CAN_DBG_EN_PAGE1 << 0) | (CAN_DBG_EN_PAGE2 << 1) | \
+                                      (CAN_DBG_EN_PAGE3 << 2) | (CAN_DBG_EN_PAGE4 << 3) | \
+                                      (CAN_DBG_EN_PAGE5 << 4) | (CAN_DBG_EN_PAGE6 << 5) )
+#define CAN_DBG_PAGE_EN(n)          ((CAN_DBG_PAGE_MASK >> ((n) - 1)) & 1)
+
+#define CAN_DBG_PAGES               (6)       /* 页数：0x401..0x406（不要动） */
+#define CAN_DBG_ID0                 (0x401)   /* 第 1 页 ID，往后 +1 */
+
+#if (CAN_DEBUG_EN == 1) && (CAN_DBG_PAGE_MASK == 0)
+#error "CAN_DEBUG_EN=1 但 6 个 CAN_DBG_EN_PAGEx 全是 0：一帧都不会发"
+#endif
 
 #endif /* __CAN_CONFIG_H__ */

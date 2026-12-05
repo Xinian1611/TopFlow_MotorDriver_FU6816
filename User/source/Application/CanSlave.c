@@ -532,7 +532,7 @@ void ext_slave_periodic_send(void)
     //         g_run_state.ref = 0;
     //     }
     // }
-        /* 指令通信超时：已起机但 EXT_CMD_TIMEOUT_MS 内没收到有效指令帧 → 立即停机 */
+    /* 指令通信超时：已起机但 EXT_CMD_TIMEOUT_MS 内没收到有效指令帧 → 立即停机 */
     if (g_run_state.is_started && !g_run_state.is_estop)
     {
         if (++g_ext_cmd_timeout >= EXT_CMD_TIMEOUT_MS)

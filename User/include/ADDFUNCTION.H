@@ -31,7 +31,8 @@ typedef struct
     int16  mcDcbusFlt;                                                          // 母线电压
     uint16 mcADCCurrentbus;                                                     // 母线电流  
     int16  Angle_Com;
-    int16  NTCTempFlt;                                                            // NTC电压值
+    int16  NTCTempFlt;                                                          // NTC电压值(ADC counts)
+    int16  NTCTempNum;                                                          // NTC温度值×10(0.1℃)，-32768=无效
     int16  Power;                                                               // 当前功率
     int16  PowerFlt;                                                            // 功率滤波后的值
     int16  SpeedFlt;                                                            // 当前速度滤波后的值

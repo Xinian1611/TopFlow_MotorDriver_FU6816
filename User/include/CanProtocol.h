@@ -140,9 +140,34 @@
 #define FAULT_LEVEL_MASK            0xC0
 #define FAULT_LEVEL_POS             6
 #define FAULT_CODE_MASK             0x3F
+#define FAULT_LEVEL_1               0    /* 一级故障：仅报警 */
+#define FAULT_LEVEL_2               1    /* 二级故障：仅报警 */
 #define FAULT_LEVEL_3               2    /* 三级故障：停机 */
-#define FAULT3_COMM_STOP            7    /* 三级故障编码：通信异常停机 */
 
+/* 三级（停机）：编码 1~7，与协议注释一致 */
+#define FAULT3_WATER_STOP           1    /* 浸水 */
+#define FAULT3_OVERVOLT_STOP        2    /* 过压 */
+#define FAULT3_OVERCURR_STOP        3    /* 过流 */
+#define FAULT3_DRVTEMP_STOP         4    /* 驱动温度 */
+#define FAULT3_MOTTEMP_STOP         5    /* 电机温度 */
+#define FAULT3_OVERSPEED_STOP       6    /* 超速 */
+#define FAULT3_COMM_STOP            7    /* 通信异常 */
+#define FAULT3_PHASELOSS_STOP       8    /* 缺相（扩展码） */
+#define FAULT3_STALL_STOP           9    /* 堵转（扩展码） */
+#define FAULT3_OFFSET_STOP          10   /* 采样偏置异常（扩展码） */
+#define FAULT3_BRAKE_STOP           11   /* 抱闸确认超时（扩展码，本板无抱闸，预留） */
+
+/* 二级（报警） */
+#define FAULT2_WATER_ALARM          1
+#define FAULT2_OVERVOLT_ALARM       2
+#define FAULT2_OVERCURR_ALARM       3
+#define FAULT2_DRVTEMP_ALARM        4
+#define FAULT2_MOTTEMP_ALARM        5
+#define FAULT2_OVERSPEED_ALARM      6
+
+/* 一级（报警） */
+#define FAULT1_UNDERVOLT_ALARM      2    /* 欠压 */
+#define FAULT1_STALL_ALARM          9    /* 堵转（与 FAULT3_STALL_STOP 同码，仅等级不同） */
 #define FAULT_BUILD(level, cod)     (((uint8)(level) << FAULT_LEVEL_POS) | ((uint8)(cod) & FAULT_CODE_MASK))
 #define FAULT_GET_LEVEL(cod)        (((cod) & FAULT_LEVEL_MASK) >> FAULT_LEVEL_POS)
 #define FAULT_GET_CODE(cod)         ((cod) & FAULT_CODE_MASK)

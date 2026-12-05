@@ -20,7 +20,7 @@ void ADC_Init(void)
     /********************ADC 端口模拟功能设置************************/
     SetBit(P2_AN, PIN0);    //AD0 P20 CH open--IU--固定
     SetBit(P2_AN, PIN3);    //AD1 P23 CH open--IV--固定
-    SetBit(P2_AN, PIN4);    //AD2 P24 CH open--IV--固定
+    SetBit(P2_AN, PIN4);    //AD2 P24 CH open--OVP
     SetBit(P2_AN, PIN5);    //AD3 P25 CH open
     SetBit(P2_AN, PIN7);    //AD4 P27 CH open--IBUS/IW--固定
     //  SetBit(P3_AN , PIN2);   //AD5 P32 CH open

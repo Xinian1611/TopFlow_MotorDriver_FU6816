@@ -15,7 +15,74 @@ FaultCurrentVarible     idata   mcCurVarible;
 FaultVarible            xdata   Fault;              ///< 故障检测相关结构体变量
 FaultRecoverTypedef     xdata   Restart;            ///< 故障恢复重启控制相关结构体变量
 
+uint8 xdata g_runBlocked = 0;   /* 启动闸门，1=禁止启动 */
 
+/* ==========================================================================
+ *   跳闸后的"重启闸门"（UD 原样）
+ *   目的：故障码清了不等于可以立刻重启 —— 母线电流可能还很大（母线电容
+ *   没放完/负载反灌），此时再起机会把刚恢复的功率级又打一次。
+ * ========================================================================== */
+#define RECOVER_HOLDOFF_MS       (1500)   /* (ms) 跳闸后最短静默时间 */
+#define RECOVER_CURRENT_MAX      (200)    /* (ADC counts) 母线电流"已衰减"判据 */
+#define RECOVER_CURRENT_OK_MS    (500)    /* (ms) 电流需连续低于阈值多久 */
+#define RECOVER_RESTART_DELAY_MS (3000)   /* (ms) 条件满足后再等多久才放行 */
+
+void Fault_Recovery_ManualTarget(void)
+{
+    static uint16 holdCnt    = 0;
+    static uint16 curOkCnt   = 0;
+    static uint16 readyDelay = 0;
+    uint8         g_reArmEnable = 1;      /* 默认自动重臂；接外部复位源时置 0 */
+
+    if (mcState != mcFault)
+    {
+        /* 故障已清、闸门还关着：把计时补完再放行。
+           否则"故障持续时间 < RECOVER_RESTART_DELAY_MS"时闸门会永久锁死。 */
+        if (g_runBlocked)
+        {
+            if (holdCnt < RECOVER_HOLDOFF_MS) { holdCnt++; }
+
+            if (Power_Currt <= RECOVER_CURRENT_MAX)
+            {
+                if (curOkCnt < RECOVER_CURRENT_OK_MS) { curOkCnt++; }
+            }
+            else
+            {
+                curOkCnt = 0;
+            }
+
+            if (readyDelay < RECOVER_RESTART_DELAY_MS) { readyDelay++; }
+
+            if ((holdCnt >= RECOVER_HOLDOFF_MS) &&
+                (curOkCnt >= RECOVER_CURRENT_OK_MS) &&
+                (readyDelay >= RECOVER_RESTART_DELAY_MS))
+            {
+                g_runBlocked = 0;
+            }
+        }
+        return;
+    }
+
+    /* 故障态：先关门，再按条件逐步放行 */
+    g_runBlocked = 1;
+
+    if (g_reArmEnable == 0) { return; }
+
+    if (holdCnt < RECOVER_HOLDOFF_MS) { holdCnt++; }
+    else if (Power_Currt <= RECOVER_CURRENT_MAX)
+    {
+        if (curOkCnt < RECOVER_CURRENT_OK_MS) { curOkCnt++; }
+    }
+    else
+    {
+        curOkCnt = 0;
+    }
+
+    if (g_runBlocked == 1)
+    {
+        if (readyDelay < RECOVER_RESTART_DELAY_MS) { readyDelay++; }
+    }
+}
 
 
 
@@ -267,14 +334,22 @@ void Fault_Stall(void)
 ------------------------------------------------------------------------------------------------- */
 void Fault_PhaseLoss(void)
 {
+    static uint8 xdata s_ocArmed = 0;       /* 0=未武装(还没清峰值) 1=本次 mcRun 已清过 */
     if (mcState == mcRun)
     {
-        if (Fault.PhaseLoss.DectDealyCnt < 2000)
-        {
+        if (Fault.PhaseLoss.DectDealyCnt < 2000)        {
             Fault.PhaseLoss.DectDealyCnt++;
         }
         else
         {
+            if (s_ocArmed == 0)             /* 检测启动的第一拍 */
+            {
+                s_ocArmed = 1;
+                SetBit(FOC_CR2, ICLR);      /* 清掉启动/加速阶段残留的峰值 */
+                mcFocCtrl.Max_ia = 0;
+                mcFocCtrl.Max_ib = 0;
+                mcFocCtrl.Max_ic = 0;
+            }
             mcFocCtrl.Max_ia = FOC__IAMAX;
             mcFocCtrl.Max_ib = FOC__IBMAX;
             mcFocCtrl.Max_ic = FOC__ICMAX;
@@ -446,198 +521,103 @@ void Fault_GetCurrentOffset(void)
 ------------------------------------------------------------------------------------------------- */
 void Fault_Detection(void)
 {
-    #if (OverTPProtectEn == 1)
-    {
-        Fault_TSDTemperature();
-        Fault_NTCTemperature();
-    }
-    #endif
-    #if (VoltageProtectEn == 1)
-    {
-        Fault_Voltage();
-    }
-    #endif
+    /* TSD：芯片结温，硬故障，无条件执行（UD 也是无条件） */
+    Fault_TSDTemperature();
+
+    /* NTC 板温：UD 已移交 AlarmMonitor，这里暂关；
+       待第二步接入 AlarmMonitor 后再启用（或彻底删除本行） */
+    // Fault_NTCTemperature();
+
+    /* 母线过欠压：UD 已移交 AlarmMonitor 的 OVP，本层不再做 */
+
     #if (StallProtectEn == 1)
     {
         Fault_Stall();
     }
     #endif
+
     #if (PhaseLossProtectEn == 1)
     {
         Fault_PhaseLoss();
     }
     #endif
+
+    /* 关键改动：恢复不再受 ProtectRecoveryEn 门控、也不再要求"已在 mcFault"
+       才跑 —— 否则"清故障码"和"跳 mcReady"互为前提，谁也进不去，
+       一次硬件过流就永久锁死。 */
+    Fault_Recovery();
+
     #if (ProtectRecoveryEn == 1)
     {
-        Fault_Recovery();
+        Fault_Recovery_ManualTarget();   /* 启动闸门 */
     }
-    #endif	   
+    #endif
 }
 
+/* 通用恢复计时：src1/src2 命中其一才计时；src2 传 0xFF 表示"没有第二个" */
+static void Fault_RecoverTimer(uint8  src1, uint8  src2,
+                               uint8  *pTimes, uint8  timesMax,
+                               uint16 *pDelay, uint16 delayMax)
+{
+    if ((mcFaultSource == src1) || ((src2 != 0xFF) && (mcFaultSource == src2)))
+    {
+        if (*pTimes < timesMax)
+        {
+            if (*pDelay < delayMax)
+            {
+                (*pDelay)++;
+            }
+            else
+            {
+                (*pTimes)++;
+                *pDelay       = 0;
+                mcFaultSource = FaultNoSource;
+            }
+        }
+    }
+    else
+    {
+        *pDelay = 0;        /* 故障源不是它：延时清零，下次从头计 */
+    }
+}
 
-
-/* -------------------------------------------------------------------------------------------------
-    Function Name  : Fault_Recovery
-    Description    : 故障恢复，条件满足只清除故障码，状态跳转由状态机执行
-    Date           : 2022-07-01
-    Parameter      : None
-------------------------------------------------------------------------------------------------- */
 void Fault_Recovery(void)
 {
-      if (mcState == mcFault)
+    if (mcState == mcFault)
     {
-        #if (OV_RecoveryTimes) /* DC电压保护恢复 */
-    
-        if (((mcFocCtrl.mcDcbusFlt > UNDER_VOLTAGE_RECOVER) && (mcFocCtrl.mcDcbusFlt < OVER_VOLTAGE_RECOVER))
-            && (mcFaultSource == FaultUnderVoltageDC || mcFaultSource == FaultOverVoltageDC))
-        {
-            if (Restart.OV_Times <= OV_RecoveryTimes)
-            {
-                if (Restart.DC_DelayTcnt < OV_RecoveryDelayTime)
-                {
-                    Restart.DC_DelayTcnt ++;
-                }
-                else
-                {
-                    Restart.OV_Times++;
-                    Restart.DC_DelayTcnt                = 0;
-                    mcFaultSource                       = FaultNoSource;
-                }
-            }
-        }
-        else
-        {
-            Restart.DC_DelayTcnt = 0;
-        }
-        
-        #endif
         #if (OT_RecoveryTimes)
-        
-        /* TSD过温保护恢复 */
-        if (mcFaultSource == FaultTSD)
+        /* TSD：温度回落到 125℃ 以下才开始计时 */
+        if ((mcFaultSource != FaultTSD) || (mcFocCtrl.MCU_TEMP <= TempRecoverValue))
         {
-            if(mcFocCtrl.MCU_TEMP <= TempRecoverValue)
-            {
-                if (Restart.OT_Times < OT_RecoveryTimes)
-                {
-                    if (Restart.OT_DelayTcnt < OT_RecoveryDelayTime)
-                    {
-                        Restart.OT_DelayTcnt ++;
-                    }
-                    else
-                    {
-                        Restart.OT_Times++;
-                        Restart.OT_DelayTcnt                = 0;
-                        mcFaultSource                       = FaultNoSource;
-                    }
-                }
-            }
+            Fault_RecoverTimer(FaultTSD, 0xFF,
+                               &Restart.OT_Times,     OT_RecoveryTimes,
+                               &Restart.OT_DelayTcnt, OT_RecoveryDelayTime);
         }
-        /* NTC过温保护恢复 */
-        if (mcFaultSource == FaultNtcOTErr)
-        {
-            if (mcFocCtrl.NTCTempFlt >= UNDER_Temperature )
-            {
-                if (Restart.OT_Times < OT_RecoveryTimes)
-                {
-                    if (Restart.OT_DelayTcnt < OT_RecoveryDelayTime)
-                    {
-                        Restart.OT_DelayTcnt ++;
-                    }
-                    else
-                    {
-                        Restart.OT_Times++;
-                        Restart.OT_DelayTcnt                = 0;
-                        mcFaultSource                       = FaultNoSource;
-                    }
-                }
-            }
-        }
-        
         #endif
+
         #if (LP_RecoveryTimes)
-        
-        /* 缺相保护恢复 */
-        if (mcFaultSource == FaultPhaseLost )
-        {
-            if (Restart.LP_Times < LP_RecoveryTimes)
-            {
-                if (Restart.LP_DelayTcnt < LP_RecoveryDelayTime)
-                {
-                    Restart.LP_DelayTcnt ++;
-                }
-                else
-                {
-                    Restart.LP_Times ++;
-                    Restart.LP_DelayTcnt       = 0;
-                    mcFaultSource             = FaultNoSource;
-                }
-            }
-        }
-        
+        Fault_RecoverTimer(FaultPhaseLost, 0xFF,
+                           &Restart.LP_Times,     LP_RecoveryTimes,
+                           &Restart.LP_DelayTcnt, LP_RecoveryDelayTime);
         #endif
+
         #if (Stall_RecoveryTimes)
-        
-        /* 堵转保护恢复 */
-        if (mcFaultSource == FaultStall)
-        {
-            if (Restart.Stall_Times < Stall_RecoveryTimes)
-            {
-                if (Restart.Stall_DealyTcnt < Stall_RecoveryDelayTime)
-                {
-                    Restart.Stall_DealyTcnt ++;
-                }
-                else
-                {
-                    Restart.Stall_Times++;
-                    Restart.Stall_DealyTcnt             = 0;
-                    mcFaultSource                       = FaultNoSource;
-                }
-            }
-        }
-        
+        Fault_RecoverTimer(FaultStall, 0xFF,
+                           &Restart.Stall_Times,     Stall_RecoveryTimes,
+                           &Restart.Stall_DealyTcnt, Stall_RecoveryDelayTime);
         #endif
+
         #if (Offset_RecoveryTimes)
-        
-        /* 堵转保护恢复 */
-        if (mcFaultSource == FaultOffset)
-        {
-            if (Restart.Offset_Times < Offset_RecoveryDelayTime)
-            {
-                if (Restart.Offset_DealyTcnt < Offset_RecoveryDelayTime)
-                {
-                    Restart.Offset_DealyTcnt ++;
-                }
-                else
-                {
-                    Restart.Offset_Times++;
-                    Restart.Offset_DealyTcnt             = 0;
-                    mcFaultSource                       = FaultNoSource;
-                }
-            }
-        }
-        
+        Fault_RecoverTimer(FaultOffset, 0xFF,
+                           &Restart.Offset_Times,     Offset_RecoveryTimes,
+                           &Restart.Offset_DealyTcnt, Offset_RecoveryDelayTime);
         #endif
+
         #if (OC_RecoveryTimes)
-        
-        /* 软件过流恢复 */
-        if (mcFaultSource == FaultSoftOVCurrent || mcFaultSource == FaultHardOVCurrent)
-        {
-            if (Restart.SWOC_Times < OC_RecoveryTimes)
-            {
-                if (Restart.SWOC_DelayTcnt < OC_RecoveryDelayTime)
-                {
-                    Restart.SWOC_DelayTcnt ++;
-                }
-                else
-                {
-                    Restart.SWOC_Times++;
-                    Restart.SWOC_DelayTcnt             = 0;
-                    mcFaultSource                      = FaultNoSource;
-                }
-            }
-        }
-        
+        /* 软/硬过流：不限次数（timesMax 传 255） */
+        Fault_RecoverTimer(FaultHardOVCurrent, FaultSoftOVCurrent,
+                           &Restart.SWOC_Times,     255,
+                           &Restart.SWOC_DelayTcnt, OC_RecoveryDelayTime);
         #endif
     }
 }

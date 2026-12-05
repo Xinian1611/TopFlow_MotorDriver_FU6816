@@ -2,19 +2,15 @@
  * @copyright (C) COPYRIGHT 2022 Fortiortech Shenzhen
  * @file      Parameter.h
  * @author    Fortiortech  Appliction Team
- * @note      Last modify author is Kris.huang
  * @since     2021-04-11
  * @date      2022-07-14
- * @brief     This file contains all FOC debug  parameter used for Motor Control.
+ * @brief     This file contains all FOC debug parameter used for Motor Control.
  */
-
 
 /* Define to prevent recursive inclusion -------------------------------------*/
 #ifndef __Parameter_H_
 #define __Parameter_H_
 #include <definition.h>
-/* Define to prevent recursive inclusion -------------------------------------*/
-
 
 /* Private define ------------------------------------------------------------*/
 #define SystemPowerUpTime               (15000)                                                       // 上电等待时间，cpu计数时钟
@@ -28,25 +24,21 @@
 #define PWM_CYCLE                       (1000.0 / PWM_FREQUENCY)                                      ///< 周期us
 #define SAMP_FREQ                       (PWM_FREQUENCY * 1000)                                        ///< 采样频率(HZ)
 #define TPWM_VALUE                      (1.0 / SAMP_FREQ)                                             ///< 载波周期(S)
-#define PWM_VALUE_LOAD                  (uint16)(MCU_CLOCK * 1000 *2 / PWM_FREQUENCY)                 ///< PWM 定时器重载值 20190514修改
-
-
-
+#define PWM_VALUE_LOAD                  (uint16)(MCU_CLOCK * 1000 *2 / PWM_FREQUENCY)                 ///< PWM 定时器重载值
 
 /*three resistor overmodule Parameter*/
-#define OVERMOD_TIME                    (1.0)                                                         ///< 三电阻过调制时间(us)，建议值2.0
-/*deadtime compensation*/
-#define DT_TIME                         (0.0)                                                         ///< 死区补偿时间(us)，适用于双电阻和三电阻，建议值是1/2死区时间
-/*min pulse*/
-#define GLI_TIME                        (0.0)                                                         ///< 桥臂窄脉宽消除(us),建议值0.5
+#define OVERMOD_TIME                    (1.0)                                                         ///< 三电阻过调制时间(us)
+#define DT_TIME                         (0.0)                                                         ///< 死区补偿时间(us)
+#define GLI_TIME                        (0.0)                                                         ///< 桥臂窄脉宽消除(us)
 
 /*deadtime Parameter*/
 #define PWM_LOAD_DEADTIME               (PWM_DEADTIME * MCU_CLOCK)                                    ///< 死区设置值
 #define PWM_OVERMODULE_TIME             (OVERMOD_TIME * MCU_CLOCK / 2)                                ///< 过调制时间
-#define PWM_DLOWL_TIME                  (DLL_TIME * MCU_CLOCK / 2)                                    ///<下桥臂最小时间
+#define PWM_DLOWL_TIME                  (DLL_TIME * MCU_CLOCK / 2)                                    ///< 下桥臂最小时间
+
 /*single resistor sample Parameter*/
 #define PWM_TS_LOAD                     (uint16)(_Q16 / PWM_CYCLE * MIN_WIND_TIME / 16)               ///< 单电阻采样设置值
-#define PWM_TS_LOAD1                    (uint16)(_Q16 / PWM_CYCLE * (MIN_WIND_TIME + 0.2) / 16)               ///< 单电阻采样设置值
+#define PWM_TS_LOAD1                    (uint16)(_Q16 / PWM_CYCLE * (MIN_WIND_TIME + 0.2) / 16)       ///< 单电阻采样设置值
 #define PWM_DT_LOAD                     (uint16)(_Q16 / PWM_CYCLE * DT_TIME / 16)                     ///< 死区补偿值
 #define PWM_TGLI_LOAD                   (uint16)(_Q16 / PWM_CYCLE * (GLI_TIME + PWM_DEADTIME) / 16)   ///< 最小脉冲
 
@@ -68,10 +60,10 @@
     #if(VOLTAGE_SCALE == Ratio_6_5)
         #define RV                          (6.5)                               ///< 分压比
     #else
-        #define RV                          (12.0)                               ///< 分压比
+        #define RV                          (12.0)                              ///< 分压比
     #endif
 #else
-    #define RV                          ((RV1 + RV2 ) / RV2)                     ///< 分压比
+    #define RV                          ((RV1 + RV2 ) / RV2)                    ///< 分压比
 #endif
 
 /*电流基准的电路参数*/
@@ -92,7 +84,8 @@
 #define Align_Theta_End                 _Q15((float)Align_Angle_End / 180.0)
 
 /* -----过温保护值设置----- */
-#define   Tempera_Value(NTC_Value) 		_Q15((5.0*NTC_Value/(10.0+NTC_Value))/HW_ADC_REF)									    ///< 10K上拉电阻时，NTC阻值对应Q15_AD值，单位：KΩ
+#define   Tempera_Value(NTC_Value)      _Q15((5.0*NTC_Value/(10.0+NTC_Value))/HW_ADC_REF)   ///< 10K上拉时 NTC 阻值对应 Q15_AD 值，单位 KΩ
+
 /* obsever parameter set value */
 #define BASE_FREQ                       ((MOTOR_SPEED_BASE / 60.0) * Pole_Pairs)                        ///< 基准频率
 
@@ -100,7 +93,6 @@
 #define MAX_OMEG_RAD_SEC                ((float)(_2PI*BASE_FREQ))
 
 #define ATT_COEF                       (0.85)                                  ///< 无需改动
-
 
 //自适应估算器模式使能
 #if (EstimateAlgorithm == AO)
@@ -114,7 +106,6 @@
     #define OBS_K3T                     _Q15((TPWM_VALUE/(LD+RS*TPWM_VALUE))*(MAX_BEMF_VOLTAGE/HW_BOARD_CURR_BASE))
     #define OBS_K4T                     _Q15(((LD-LQ)*TPWM_VALUE*MAX_OMEG_RAD_SEC)/(LD+RS*TPWM_VALUE))
 #endif
-
 
 #define OBSW_KP_GAIN_START              _Q12(2*_2PI*ATT_COEF*ATO_BW_START/BASE_FREQ)
 #define OBSW_KI_GAIN_START              _Q15(_2PI*ATO_BW_START*ATO_BW_START*TPWM_VALUE/BASE_FREQ)
@@ -137,10 +128,10 @@
 #define OBS_FBASE                       _Q15(BASE_FREQ*TPWM_VALUE)                                    ///< Fbase*Tpwm*32768
 #define OBS_KLPF                        _Q15(_2PI*BASE_FREQ*TPWM_VALUE)                               ///< 2PI*Fbase*Tpwm
 #define SPEED_KLPF                      _Q15(_2PI*SPD_BW*TPWM_VALUE)                                  ///< 2PI*SPD_BW*Tpwm
-#define OBS_EA_KS1                      _Q15((0.5*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)     // SMO的最小速度
-#define OBS_EA_KS2                      _Q15((1.0*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)     // SMO的最小速度
-#define OBS_EA_KS                       _Q15((2.0*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)     // SMO的最小速度
-#define OBS_EA_KS_WIND                       _Q15((2.0*MOTOR_SPEED_SMOMIN_RPM_WIND*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)     // SMO的最小速度
+#define OBS_EA_KS1                      _Q15((0.5*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)
+#define OBS_EA_KS2                      _Q15((1.0*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)
+#define OBS_EA_KS                       _Q15((2.0*MOTOR_SPEED_SMOMIN_RPM*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)
+#define OBS_EA_KS_WIND                  _Q15((2.0*MOTOR_SPEED_SMOMIN_RPM_WIND*_2PI*BASE_FREQ*TPWM_VALUE)/MOTOR_SPEED_BASE)
 
 /*逆风判断时的估算算法设置值------------------------------------------------------------*/
 #define SPEED_KLPF_WIND                 _Q15(_2PI*SPD_BW_WIND*TPWM_VALUE)               ///< 2PI*SPD_BW_Wind*Tpwm
@@ -150,38 +141,19 @@
 #define OBSE_PLLKP_GAIN                 _Q11(((2*ATT_COEF*_2PI*E_BW*LD - RS)*HW_BOARD_CURR_BASE)/HW_BOARD_VOLTAGE_BASE)
 #define OBSE_PLLKI_GAIN                 _Q11((_2PI*E_BW*_2PI*E_BW*LD*TPWM_VALUE*HW_BOARD_CURR_BASE)/HW_BOARD_VOLTAGE_BASE)
 
-
-
-
-/* -----Current Calib----- *
-/* -----(Disable)---禁止-- */
-/* -----(Enable)----使能-- */
+/* -----Current Calib----- */
 #define CalibENDIS                      (Enable)
 
-/* -----SVPWM mode----- *
-/* -----(SVPWM_5_Segment)---五段式-- */
-/* -----(SVPWM_7_Segment)---七段式-- */
+/* -----SVPWM mode----- */
 #define SVPMW_Mode                      (SVPWM_7_Segment)
 
-/* -----double resistor sample mode----- *
-/* -----(DouRes_1_Cycle)---1 周期采样完 ia, ib-- */
-/* -----(DouRes_2_Cycle)---交替采用ia, ib, 2周期采样完成-- */
+/* -----double resistor sample mode----- */
 #define DouRes_Sample_Mode              (DouRes_1_Cycle)
-
 
 /* 电机启动参数值 */
 //open 算法启动参数
 #define MOTOR_OPEN_RAMP_ACC             (30.0)                                  ///< 强拖启动的增量(每载波周期加一次)
 #define MOTOR_OPEN_RAMP_MIN             S_Value(0.0)                            ///< 强拖启动的初始速度
 #define MOTOR_OPEN_RAMP_CNT             (100.0)                                 ///< 强拖启动的执行次数(MOTOR_OPEN_ACC_CNT*256)
-
-
-
-
-
-
-
-
-
 
 #endif

@@ -707,7 +707,13 @@ void ATORamp(void)
 void TickCycle_1ms(void)
 {
     SetBit(ADC_CR, ADCBSY); // 使能ADC的DCBUS采样
-    while (ReadBit(ADC_CR, ADCBSY)); // ← 新增：等本次扫描转换完成
+    {
+        uint16 adc_wait = 0;
+        while (ReadBit(ADC_CR, ADCBSY) && (adc_wait < 500))   /* 有超时，不会死等 */
+        {
+            adc_wait++;
+        }
+    }
 
     if ((mcState != mcInit) && (mcState != mcReady))
     {

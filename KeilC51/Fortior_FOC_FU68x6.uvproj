@@ -416,6 +416,16 @@
               <FileType>1</FileType>
               <FilePath>..\User\source\Application\CanMin.c</FilePath>
             </File>
+            <File>
+              <FileName>DevConfig.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Application\DevConfig.c</FilePath>
+            </File>
+            <File>
+              <FileName>AlarmMonitor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Application\AlarmMonitor.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -545,6 +555,16 @@
               <FileName>WDT.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\source\Hardware\WDT.c</FilePath>
+            </File>
+            <File>
+              <FileName>EEPROM.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Hardware\EEPROM.c</FilePath>
+            </File>
+            <File>
+              <FileName>I2C.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\source\Hardware\I2C.c</FilePath>
             </File>
           </Files>
         </Group>

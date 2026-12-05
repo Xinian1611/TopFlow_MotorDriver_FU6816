@@ -69,7 +69,7 @@ static void MotorCtrl_InitParams(void)
         MOTOR_SPEED_BASE = MOTOR_24V_SPEED_BASE;
         break;
 
-    case MOTOR_36V_2400W:
+    case MOTOR_36V_2160W:
         Pole_Pairs = MOTOR_36V_POLE_PAIRS;
         RS = MOTOR_36V_RS;
         LD = MOTOR_36V_LD;

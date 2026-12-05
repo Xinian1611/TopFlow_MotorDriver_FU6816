@@ -59,6 +59,8 @@ typedef struct
     uint16 TxSkip;            /* 因上一帧未发完而跳过的次数 */
     uint16 RxOvif;            /* 接收 FIFO 溢出次数（BUFOV 置位次数） */
     uint16 BusOffCnt;         /* 进入 bus-off 的次数 */
+    uint16 CommLockCnt;       /* 通信超时锁存触发次数（每次上电最多 1 次） */
+    uint16 RxAfterLock;       /* 锁存之后仍然收到的"有效指令"帧数（诊断用） */
     uint32 LastId;            /* 最近一帧的 29 位 ID（调试用） */
 } CanMinStat_t;
 
@@ -93,5 +95,15 @@ void CanMin_SetTarget(uint16 current, uint16 speed);
 
 /* IAP 专用：ID 虽 <=0x7FF，但必须发 29 位扩展帧；返回 1=已提交发送 */
 uint8 CanMin_IapSend(uint16 can_id, uint8 *dat, uint8 len);
+
+/* 故障码回写接口（实现在 CanMin.c；AlarmMonitor.c 调用） */
+extern void ext_set_fault(uint8 level, uint8 cod);
+extern void ext_clear_fault(void);
+
+/* CAN 观测帧（0x401~0x405）：1ms 里先 task 后 poll */
+#if (CAN_DEBUG_EN == 1)
+extern void can_dbg_task(void);
+extern void can_dbg_poll(void);
+#endif
 
 #endif /* __CANMIN_H__ */
