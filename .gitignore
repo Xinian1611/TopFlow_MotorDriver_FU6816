@@ -1,0 +1,15 @@
+# ---------- Keil C51 编译产物 ----------
+KeilC51/Listings/
+KeilC51/Output/
+
+# Keil 用户级文件：每个人不一样，不建议入库
+KeilC51/*.uvgui.*
+KeilC51/*.uvopt
+
+# 零散构建日志
+KeilC51/*.build_log.htm
+KeilC51/canmin_build.log
+
+# 临时/备份
+*.bak
+*.tmp

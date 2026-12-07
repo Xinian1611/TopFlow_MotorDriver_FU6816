@@ -7,7 +7,6 @@
  * @date      2022-07-14
  * @brief     This file contains customer parameter used for Motor Control.  
  */
- 
 
 /* Define to prevent recursive inclusion -------------------------------------------------------- */
 #ifndef __CUSTOMER_H_
@@ -48,6 +47,13 @@
 #endif
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
+#elif (MOTOR_SELECT == MOTOR_24V_1200W)
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#endif
+
+#if   (MOTOR_SELECT == MOTOR_12V_600W)
 /* ---- 12V 600W ---- */
 #define Pole_Pairs                     (7.0)                                    ///<      电机 极对数
 #define RS                             (0.0163)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
@@ -85,9 +91,30 @@
 #define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
 #define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+/* ---- 36V 2400W ---- */
+#define Pole_Pairs                     (7.0)                                    ///<      电机 极对数
+#define RS                             (0.0163)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
+#define LD                             (0.000143)//(0.000100*0.4)								    ///< (H)  电机 相电感
+#define LQ                             (0.000151)                                     ///< (H)  电机 相电感
+#define MOTOR_SPEED_BASE               (4096.0)                                ///< (RPM) 速度基准
+// 若选择AO自适应观测器 则无需填写Ke
+#define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
+#define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
+#define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
-#else
-#error "MOTOR_SELECT invalid: MOTOR_12V_600W / MOTOR_24V_1200W / MOTOR_36V_2160W"
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+/* ---- 36V 2400W ---- */
+#define Pole_Pairs                     (7.0)                                    ///<      电机 极对数
+#define RS                             (0.0163)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
+#define LD                             (0.000143)//(0.000100*0.4)								    ///< (H)  电机 相电感
+#define LQ                             (0.000151)                                     ///< (H)  电机 相电感
+#define MOTOR_SPEED_BASE               (4096.0)                                ///< (RPM) 速度基准
+// 若选择AO自适应观测器 则无需填写Ke
+#define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
+#define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
+#define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
+
 #endif
 /* ----------------------------------------------------------------------------------------------------------------------------
                                              3.电流采样参数                                                   
@@ -107,9 +134,22 @@
  * @param (AMP_NOMAL)       外部放大
  * @param (AMP_PGA_DUAL)    内部PGA双端差分输入
  */
+#if   (MOTOR_SELECT == MOTOR_12V_600W)
 #define HW_AMP_MODE                     (AMP_PGA_DUAL)  ///< 运放模式选择       
-
 #define HW_RSHUNT                       (0.001)         ///< (Ω)  采样电阻                               
+#elif (MOTOR_SELECT == MOTOR_24V_1200W)
+#define HW_AMP_MODE                     (AMP_PGA_DUAL)  ///< 运放模式选择       
+#define HW_RSHUNT                       (0.001)         ///< (Ω)  采样电阻 
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
+#define HW_AMP_MODE                     (AMP_PGA_DUAL)  ///< 运放模式选择       
+#define HW_RSHUNT                       (0.001)         ///< (Ω)  采样电阻 
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define HW_AMP_MODE                     (AMP_PGA_DUAL)  ///< 运放模式选择       
+#define HW_RSHUNT                       (0.001)         ///< (Ω)  采样电阻 
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#define HW_AMP_MODE                     (AMP_PGA_DUAL)  ///< 运放模式选择       
+#define HW_RSHUNT                       (0.001)         ///< (Ω)  采样电阻 
+#endif
 
 /**
  * 放大倍数设置
@@ -119,7 +159,7 @@
  * @param (AMP16x)      内部PGA放大16倍
  * @param (xxxxxx)      外部放大模式填写相应倍数
  */
-#define HW_AMPGAIN                      (AMP16x)         ///< 放大倍数设置                       
+#define HW_AMPGAIN                      (AMP8x)         ///< 放大倍数设置                       
 
 /**
  * 参考电压设置
@@ -381,22 +421,44 @@
 #define MOTOR_SPEED_MAX_RPM            S_Value(1100.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速  
 #elif (MOTOR_SELECT == MOTOR_24V_1200W)
-/* ---- 24V 1200W ---- */
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
 #define MOTOR_SPEED_MAX_RPM            S_Value(1385.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
-
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
-/* ---- 36V 2400W ---- */
+#define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
 #define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #endif
 
+#if   (MOTOR_SELECT == MOTOR_12V_600W)
 #define SKP                            _Q12(0.6)            ///< 外环KP     
 #define SKI                            _Q15(0.004)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
-
+#elif (MOTOR_SELECT == MOTOR_24V_1200W)
+#define SKP                            _Q12(0.6)            ///< 外环KP     
+#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKD                            _Q12(0.0)            ///< 外环KD
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
+#define SKP                            _Q12(0.6)            ///< 外环KP     
+#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKD                            _Q12(0.0)            ///< 外环KD
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define SKP                            _Q12(0.6)            ///< 外环KP     
+#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKD                            _Q12(0.0)            ///< 外环KD
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#define SKP                            _Q12(0.6)            ///< 外环KP     
+#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKD                            _Q12(0.0)            ///< 外环KD
+#endif
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
 #define SOUTMAX                        I_Value(70.0)        ///< (A) 外环电流最大限幅值
@@ -407,7 +469,13 @@
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
 /* ---- 36V 2400W ---- */
-#define SOUTMAX                        I_Value(90.0)        ///< (A) 外环电流最大限幅值
+#define SOUTMAX                        I_Value(80.0)        ///< (A) 外环电流最大限幅值
+#define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define SOUTMAX                        I_Value(100.0)        ///< (A) 外环电流最大限幅值
+#define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#define SOUTMAX                        I_Value(140.0)        ///< (A) 外环电流最大限幅值
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
 #endif
 
@@ -512,7 +580,7 @@
 /* -----停机刹车选择----- */
 #define StopBrakeFlag                  (1)
 #define StopWaitTime                   (300)                ///< (ms) 刹车等待时间
-#define Stop_MOTOR_SPEED_RPM           S_Value(3000)        ///< (RPM) 小于该转速刹车
+#define Stop_MOTOR_SPEED_RPM           S_Value(500)        ///< (RPM) 小于该转速刹车
 
 /* ----------------------------------------------------------------------------------------------------------------------------
                                             13.   休眠功能参数                                                  

@@ -151,8 +151,6 @@
 #define OBSE_PLLKI_GAIN                 _Q11((_2PI*E_BW*_2PI*E_BW*LD*TPWM_VALUE*HW_BOARD_CURR_BASE)/HW_BOARD_VOLTAGE_BASE)
 
 
-
-
 /* -----Current Calib----- *
 /* -----(Disable)---禁止-- */
 /* -----(Enable)----使能-- */
@@ -168,20 +166,11 @@
 /* -----(DouRes_2_Cycle)---交替采用ia, ib, 2周期采样完成-- */
 #define DouRes_Sample_Mode              (DouRes_1_Cycle)
 
-
 /* 电机启动参数值 */
 //open 算法启动参数
 #define MOTOR_OPEN_RAMP_ACC             (30.0)                                  ///< 强拖启动的增量(每载波周期加一次)
 #define MOTOR_OPEN_RAMP_MIN             S_Value(0.0)                            ///< 强拖启动的初始速度
 #define MOTOR_OPEN_RAMP_CNT             (100.0)                                 ///< 强拖启动的执行次数(MOTOR_OPEN_ACC_CNT*256)
-
-
-
-
-
-
-
-
 
 
 #endif

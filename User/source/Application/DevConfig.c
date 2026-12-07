@@ -51,7 +51,6 @@
  * ========================================================================== */
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
-
 /* ---- 12V 600W：SOUTMAX=70A，最高转速 1100rpm，额定电流约 50A ---- */
 #define CFG_RATED_VOLTAGE       (1200)      /* (0.01V) 额定电压 12.00V */
 #define CFG_MAX_VOLTAGE         (1500)      /* (0.01V) 允许最高电压 15.00V，超过视为异常 */
@@ -70,7 +69,6 @@
 #define CFG_OVERSPEED_STOP      (1300)      /* (rpm)   超速停机 */
 
 #elif (MOTOR_SELECT == MOTOR_24V_1200W)
-
 /* ---- 24V 1200W：SOUTMAX=70A，最高转速 1385rpm，额定电流约 50A ---- */
 #define CFG_RATED_VOLTAGE       (2400)      /* (0.01V) 24.00V */
 #define CFG_MAX_VOLTAGE         (2900)      /* (0.01V) 29.00V */
@@ -89,12 +87,45 @@
 #define CFG_OVERSPEED_STOP      (1600)      /* (rpm) */
 
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
-
 /* ---- 36V 2400W：SOUTMAX=90A，最高转速 1800rpm，额定电流约 66A ----
  * ⚠ 量程限制：本板 VREF=5.0V + 分压 1150/150 → 母线满量程只有 38.33V。
  *   36V 标称已经贴住量程上限，所以过压点只能设在 38.3V 以内，形同虚设。
  *   硬件把 RV2 由 150k 改为 82k（满量程 59.4V）后，再改成：
  *     MAX_VOLTAGE 4400 / VOLT_HIGH_ALARM 4300 / VOLT_HIGH_STOP 4400 */
+#define CFG_RATED_VOLTAGE       (3600)      /* (0.01V) 36.00V */
+#define CFG_MAX_VOLTAGE         (3830)      /* (0.01V) 38.30V = 当前量程上限 */
+#define CFG_MIN_VOLTAGE         (3000)      /* (0.01V) 30.00V */
+#define CFG_VOLT_HIGH_ALARM     (3750)      /* (0.01V) 36.50V（只剩 1.8V 余量，勉强可用） */
+#define CFG_VOLT_LOW_ALARM      (3050)      /* (0.01V) 30.50V */
+#define CFG_VOLT_HIGH_STOP      (3800)      /* (0.01V) 38.30V，贴量程上限，容易误判 → 建议先禁用 */
+#define CFG_RATED_CURRENT       (6700)      /* (0.01A) 66A */
+#define CFG_MAX_CURRENT         (10000)     /* (0.01A) 100A */
+#define CFG_CURR_HIGH_ALARM     (9500)      /* (0.01A) 95A */
+#define CFG_CURR_HIGH_STOP      (11000)     /* (0.01A) 110A，< HWOCValue 120A */
+#define CFG_MAX_SPEED           (1800)      /* (rpm)   与 MOTOR_SPEED_MAX_RPM 一致 */
+#define CFG_IDLE_SPEED          (150)       /* (rpm) */
+#define CFG_OVERSPEED_ALARM     (1900)      /* (rpm)   1800 × 1.06 */
+#define CFG_STALL_ALARM         (100)       /* (rpm) */
+#define CFG_OVERSPEED_STOP      (2000)      /* (rpm) */
+
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define CFG_RATED_VOLTAGE       (3600)      /* (0.01V) 36.00V */
+#define CFG_MAX_VOLTAGE         (3830)      /* (0.01V) 38.30V = 当前量程上限 */
+#define CFG_MIN_VOLTAGE         (3000)      /* (0.01V) 30.00V */
+#define CFG_VOLT_HIGH_ALARM     (3750)      /* (0.01V) 36.50V（只剩 1.8V 余量，勉强可用） */
+#define CFG_VOLT_LOW_ALARM      (3050)      /* (0.01V) 30.50V */
+#define CFG_VOLT_HIGH_STOP      (3800)      /* (0.01V) 38.30V，贴量程上限，容易误判 → 建议先禁用 */
+#define CFG_RATED_CURRENT       (6700)      /* (0.01A) 66A */
+#define CFG_MAX_CURRENT         (10000)     /* (0.01A) 100A */
+#define CFG_CURR_HIGH_ALARM     (9500)      /* (0.01A) 95A */
+#define CFG_CURR_HIGH_STOP      (11000)     /* (0.01A) 110A，< HWOCValue 120A */
+#define CFG_MAX_SPEED           (1800)      /* (rpm)   与 MOTOR_SPEED_MAX_RPM 一致 */
+#define CFG_IDLE_SPEED          (150)       /* (rpm) */
+#define CFG_OVERSPEED_ALARM     (1900)      /* (rpm)   1800 × 1.06 */
+#define CFG_STALL_ALARM         (100)       /* (rpm) */
+#define CFG_OVERSPEED_STOP      (2000)      /* (rpm) */
+
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
 #define CFG_RATED_VOLTAGE       (3600)      /* (0.01V) 36.00V */
 #define CFG_MAX_VOLTAGE         (3830)      /* (0.01V) 38.30V = 当前量程上限 */
 #define CFG_MIN_VOLTAGE         (3000)      /* (0.01V) 30.00V */
