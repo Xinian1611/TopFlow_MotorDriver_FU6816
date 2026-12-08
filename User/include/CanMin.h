@@ -59,6 +59,8 @@ typedef struct
     uint16 TxSkip;            /* 因上一帧未发完而跳过的次数 */
     uint16 RxOvif;            /* 接收 FIFO 溢出次数（BUFOV 置位次数） */
     uint16 BusOffCnt;         /* 进入 bus-off 的次数 */
+    uint16 CommLockCnt;       /* 通信超时锁存触发次数（每次上电最多 1 次） */
+    uint16 RxAfterLock;       /* 锁存之后仍然收到的"有效指令"帧数（诊断用） */
     uint32 LastId;            /* 最近一帧的 29 位 ID（调试用） */
 } CanMinStat_t;
 

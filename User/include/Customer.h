@@ -89,7 +89,7 @@
 // 若选择AO自适应观测器 则无需填写Ke
 #define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
 #define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
-#define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
+#define Ke                              (17.9)//(Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 /* ---- 36V 2400W ---- */
@@ -106,9 +106,9 @@
 #elif (MOTOR_SELECT == MOTOR_36V_5000W)
 /* ---- 36V 2400W ---- */
 #define Pole_Pairs                     (7.0)                                    ///<      电机 极对数
-#define RS                             (0.0163)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
-#define LD                             (0.000143)//(0.000100*0.4)								    ///< (H)  电机 相电感
-#define LQ                             (0.000151)                                     ///< (H)  电机 相电感
+#define RS                             (0.0219)//0.019    //(0.025*0.4)                                    ///< (Ω)  电机 相电阻
+#define LD                             (0.000219)//(0.000100*0.4)								    ///< (H)  电机 相电感
+#define LQ                             (0.000201)                                     ///< (H)  电机 相电感
 #define MOTOR_SPEED_BASE               (4096.0)                                ///< (RPM) 速度基准
 // 若选择AO自适应观测器 则无需填写Ke
 #define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
@@ -159,7 +159,7 @@
  * @param (AMP16x)      内部PGA放大16倍
  * @param (xxxxxx)      外部放大模式填写相应倍数
  */
-#define HW_AMPGAIN                      (AMP8x)         ///< 放大倍数设置                       
+#define HW_AMPGAIN                      (AMP16x)         ///< 放大倍数设置                       
 
 /**
  * 参考电压设置
@@ -282,8 +282,8 @@
  #define IPMTEST                       (Disable)
 
 /* 正常运行时估算算法的参数设置值  */
-#define OBS_KSLIDE                     _Q15(0.85)       ///< SMO算法里的滑膜增益值
-#define E_BW                           (2500.0)          ///< PLL算法里的反电动势滤波值
+#define OBS_KSLIDE                     _Q15(0.4)//0.85       ///< SMO算法里的滑膜增益值
+#define E_BW                           (750.0)//2500.0          ///< PLL算法里的反电动势滤波值
 
 /* ----------------------------------------------------------------------------------------------------------------------------
                                             4.  预定位参数                                                  
@@ -371,7 +371,7 @@
 #define IQ_RUN_CURRENT                 I_Value(0.0)     ///< (A) Q轴运行电流
 
 /* 启动ATO参数 */
-#define ATO_BW_START                   (0.0)            ///< 观测器带宽的滤波值，经典值为1.0-200.0
+#define ATO_BW_START                   (1.0)            ///< 观测器带宽的滤波值，经典值为1.0-200.0
 #define ATO_BW_RUN1                    (10.0)
 #define ATO_BW_RUN2                    (20.0)
 #define ATO_BW_RUN3                    (30.0)
@@ -386,15 +386,41 @@
 #define MOTOR_OMEGA_RAMP_MIN           S_Value(80.0)     ///< (RPM) omega启动的最小切换转速
 #define MOTOR_OMEGA_RAMP_END           S_Value(130.0)     ///< (RPM) omega启动的限制转速
 
-#define MOTOR_SPEED_SMOMIN_RPM         (50.0)           ///< (RPM) SMO运行最小转速影响启动
+#define MOTOR_SPEED_SMOMIN_RPM         (50.0)//50           ///< (RPM) SMO运行最小转速影响启动
 
 #define MOTOR_LOOP_RPM                 S_Value(140.0)    ///< (RPM) 启动后电流环切入外部环路转速阈值
 #define SPD_BW                         (5.0)           ///< 速度带宽的滤波值，经典值为5.0-40.0
 /* -----------电流环参数设置值-------------------------------------------------------------- */
+#if   (MOTOR_SELECT == MOTOR_12V_600W)
 #define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
 #define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
 #define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
 #define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_24V_1200W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
+#define DKP                            _Q12(5.997876)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.085459)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(6.333421)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.085459)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#endif
+
+/* ----- 电流环调试：1=固定 Iq、绕开速度环；0=正常速度闭环 ----- */
+#define CURRENT_TUNE_EN                (0)
+#define CURRENT_TUNE_IQ_A              (100.0)                 ///< (A) 固定 Iq 默认值
 /* D轴参数设置 */
 #define DOUTMAX                        _Q15(0.99)        ///< D轴电压最大限幅值，单位：输出占空比
 #define DOUTMIN                        _Q15(-0.9)       ///< D轴电压最小限幅值，单位：输出占空比
@@ -426,7 +452,7 @@
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
-#define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(2350.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
@@ -434,7 +460,7 @@
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_5000W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
-#define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(2100.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #endif
 
@@ -447,16 +473,16 @@
 #define SKI                            _Q15(0.004)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
-#define SKP                            _Q12(0.6)            ///< 外环KP     
-#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKP                            _Q12(2.4000)            ///< 外环KP     
+#define SKI                            _Q15(0.060319)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 #define SKP                            _Q12(0.6)            ///< 外环KP     
 #define SKI                            _Q15(0.004)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #elif (MOTOR_SELECT == MOTOR_36V_5000W)
-#define SKP                            _Q12(0.6)            ///< 外环KP     
-#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKP                            _Q12(1.2000)//0.6            ///< 外环KP     
+#define SKI                            _Q15(0.015080)//0.004           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #endif
 
@@ -475,7 +501,7 @@
 #define SOUTMAX                        I_Value(100.0)        ///< (A) 外环电流最大限幅值
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
 #elif (MOTOR_SELECT == MOTOR_36V_5000W)
-#define SOUTMAX                        I_Value(140.0)        ///< (A) 外环电流最大限幅值
+#define SOUTMAX                        I_Value(200.0)        ///< (A) 外环电流最大限幅值
 #define SOUTMIN                        I_Value(1.5)        ///< (A) 外环电流最小限幅值
 #endif
 

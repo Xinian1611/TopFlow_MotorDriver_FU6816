@@ -136,6 +136,7 @@ extern MCRAMP               xdata mcRefRamp;
 extern SLEEPMODE   xdata   SleepSet;
 extern uint16 Power_Currt;
 extern uint8 Flag_Single_Mode;
+extern int16 xdata g_tuneIq;             /* 调试：固定 Iq 给定（Q15） */
 
 /* Exported functions ---------------------------------------------------------------------------*/
 

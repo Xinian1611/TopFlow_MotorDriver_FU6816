@@ -20,6 +20,7 @@ debugONOFFTypeDef xdata debug_ONOFFTest; ///< ONOFF启停测试小工具结构�
 SLEEPMODE xdata SleepSet;                ///< 休眠结构体变量
 uint16 xdata Power_Currt;
 uint8 Flag_Single_Mode = 0;
+int16 xdata g_tuneIq;                    /* 调试：固定 Iq 给定（Q15），I_Value(10.0)=10A */
 
 /**
     @brief        对变量取16位的绝对值
@@ -385,6 +386,19 @@ void Speed_response(void)
             if (mcFocCtrl.LoopTime >= LOOP_TIME)
             {
                 mcFocCtrl.LoopTime = 0;
+#if (CURRENT_TUNE_EN)
+                /* ===== 调试：固定 Iq，速度环不参与 ===== */
+                if (mcState == mcRun)
+                {
+                    mcFocCtrl.IqRef = (g_tuneIq > SOUTMAX) ? SOUTMAX : g_tuneIq;
+                }
+                else
+                {
+                    mcFocCtrl.IqRef = 0;              /* mcStop 时不要给电流 */
+                }
+                FOC_IQREF = mcFocCtrl.IqRef;
+                FOC_IDREF = ID_RUN_CURRENT;           /* 0A */
+#else
                 refRampOut = Motor_Ramp(mcFocCtrl.Ref); // 控制命令爬坡函数，用于实现调速信号之间平滑过渡
 #if (MOTOR_CTRL_MODE == CURRENT_LOOP_CONTROL)
                 {
@@ -457,6 +471,7 @@ void Speed_response(void)
                     /* ------------------自定义闭环 END--------------------- */
                 }
 #endif
+#endif /* CURRENT_TUNE_EN */
             }
         }
         break;
@@ -707,7 +722,13 @@ void ATORamp(void)
 void TickCycle_1ms(void)
 {
     SetBit(ADC_CR, ADCBSY); // 使能ADC的DCBUS采样
-    while (ReadBit(ADC_CR, ADCBSY)); // ← 新增：等本次扫描转换完成
+    {
+        uint16 adc_wait = 0;
+        while (ReadBit(ADC_CR, ADCBSY) && (adc_wait < 500))   /* 有超时，不会死等 */
+        {
+            adc_wait++;
+        }
+    }
 
     if ((mcState != mcInit) && (mcState != mcReady))
     {
