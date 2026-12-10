@@ -1177,29 +1177,21 @@ static void can_dbg_build(uint8 page)
         EXT_SET_I16(g_dbgDat[6], g_dbgDat[7], mcFocCtrl.UqFlt + 32767);
         break;
 
-    case 6:     /* 0x406：过压停机诊断 */
+    case 6:     /* 0x406：电流环诊断：Id / IqRef / EsValue / Uq */
     {
-        uint16 st = 0;
+        /* B0-1：Id 实际值 0.01A，+32767（与 0x401 的 IQ 同尺度） */
+        EXT_SET_I16(g_dbgDat[0], g_dbgDat[1],
+                    (int16)(((int32)FOC__ID * 100) / I_Value(1.0)) + 32767);
 
-        /* B0-1：停机确认计数（每 1ms +1，到 timeout 置位；被清零说明条件不连续）*/
-        EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
-                    g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_cnt);
+        /* B2-3：Iq 给定（mcFocCtrl.IqRef，固定模式=100A）0.01A，+32767 */
+        EXT_SET_I16(g_dbgDat[2], g_dbgDat[3],
+                    (int16)(((int32)mcFocCtrl.IqRef * 100) / I_Value(1.0)) + 32767);
 
-        /* B2-3：状态位 */
-        if (g_alarm_monitor.items[ALARM_VOLT_HIGH].stop_active)  { st |= 0x01; }
-        if (g_alarm_monitor.items[ALARM_VOLT_HIGH].alarm_active) { st |= 0x02; }
-        if (isCtrlPowOn)                                          { st |= 0x04; }
-        if (g_run_state.is_started)                               { st |= 0x08; }
-        if (g_runBlocked)                                         { st |= 0x10; }
-        EXT_SET_U16(g_dbgDat[2], g_dbgDat[3], st);
+        /* B4-5：反电动势估算 EsValue，Q15，+32767 */
+        EXT_SET_I16(g_dbgDat[4], g_dbgDat[5], mcFocCtrl.EsValue + 32767);
 
-        /* B4-5：停机阈值（0.01V） */
-        EXT_SET_U16(g_dbgDat[4], g_dbgDat[5],
-                    (uint16)TRAN2VALUE(g_motor_cfg->volt_high_stop));
-
-        /* B6-7：当前电压（0.01V），与 0x401 的 M_Volt 同源 */
-        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
-                    AlarmMonitor_GetInputVoltageCv());
+        /* B6-7：Uq 指令 Q15，+32767（符号里按 % 显示） */
+        EXT_SET_I16(g_dbgDat[6], g_dbgDat[7], FOC__UQ + 32767);
         break;
     }
 

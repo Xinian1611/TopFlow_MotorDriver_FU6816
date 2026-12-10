@@ -716,6 +716,11 @@ void MotorcontrolInit(void)
     mcCurOffset.IuOffsetSum            = 16383;
     mcCurOffset.IvOffsetSum            = 16383;
     mcCurOffset.Iw_busOffsetSum        = 16383;
+
+#if (CURRENT_TUNE_EN)
+    /* -----调试：固定 Iq 初始值----- */
+    g_tuneIq = I_Value(CURRENT_TUNE_IQ_A);
+#endif
     mcPwmInput.TimerARR                = 65535;
     memset(&Fault, 0, sizeof(FaultVarible));         //保护变量清零
     memset(&Restart, 0, sizeof(FaultRecoverTypedef));//重启变量清零

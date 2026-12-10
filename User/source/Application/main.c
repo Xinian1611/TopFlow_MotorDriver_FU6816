@@ -232,6 +232,7 @@ void main(void)
             WatchDogRefresh();  //喂狗,若不喂狗则MCU复位
             TickCycle_1ms();
             CanMin_Poll();          /* 最小 CAN：收指令 + 发状态帧 */
+            AlarmMonitor_Process(); /* 1ms 告警采样：刷新母线电压/温度/电流与告警状态 */
             IAPTick1ms();           /* OTA 超时 3s + 握手 3s */
             /* CAN 观测帧 0x401~0x405：先计时开轮，再每 ms 发一帧（不阻塞）*/
             #if (CAN_DEBUG_EN == 1)

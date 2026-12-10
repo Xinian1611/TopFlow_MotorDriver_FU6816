@@ -63,7 +63,7 @@
 #define CAN_MAIN_CAT                (11)
 #define CAN_SUB_CAT                 (15)
 /* 设备号：1//1=转向 2=升降 3=折叠（UpDown 三块板），0=主驱动板。 */
-#define CAN_DEV_NUM                 (0)
+#define CAN_DEV_NUM                 (1)
 
 /* ==========================================================================
  *  四、报文 ID（用 CanProtocol.h 的 EXTID_BUILD 拼出来）

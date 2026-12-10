@@ -192,7 +192,7 @@
         s_dev_cfg.motor_cfg.volt_low_alarm      = VALUE2TRAN(CFG_VOLT_LOW_ALARM);   /* 欠压报警 */ \
         s_dev_cfg.motor_cfg.volt_high_stop      = VALUE2TRAN(CFG_VOLT_HIGH_STOP);   /* 过压停机 */ \
         s_dev_cfg.motor_cfg.volt_alarm.value    = WARNING_INFO(1, 5);         /* 电压告警：启用，持续 30s 确认 */ \
-        s_dev_cfg.motor_cfg.volt_stop.value     = WARNING_INFO(1, 5);         /* 电压停机：启用；36V 档量程贴边建议先改 0 */ \
+        s_dev_cfg.motor_cfg.volt_stop.value     = WARNING_INFO(0, 5);         /* 电压停机：启用；36V 档量程贴边建议先改 0 */ \
         /* ---- 电流告警/停机 ---- */ \
         s_dev_cfg.motor_cfg.curr_high_alarm     = VALUE2TRAN(CFG_CURR_HIGH_ALARM);  /* 过流报警 */ \
         s_dev_cfg.motor_cfg.curr_low_alarm      = VALUE2TRAN(0);               /* 欠流报警 0A = 关闭该路 */ \

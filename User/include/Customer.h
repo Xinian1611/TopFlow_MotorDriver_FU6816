@@ -43,7 +43,7 @@
 #define MOTOR_36V_5000W                (5)
 
 #ifndef MOTOR_SELECT
-#define MOTOR_SELECT                   MOTOR_36V_5000W     ///< 当前选用的电机
+#define MOTOR_SELECT                   MOTOR_36V_2160W     ///< 当前选用的电机
 #endif
 
 #if   (MOTOR_SELECT == MOTOR_12V_600W)
@@ -89,7 +89,7 @@
 // 若选择AO自适应观测器 则无需填写Ke
 #define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
 #define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
-#define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
+#define Ke                              (17.9)//(Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 /* ---- 36V 2400W ---- */
@@ -113,7 +113,7 @@
 // 若选择AO自适应观测器 则无需填写Ke
 #define KeVpp                           (7.6832)                                 ///< (V)      反电动势测量的峰峰值
 #define KeT                             (100.40)                                 ///< (ms)     反电动势测量的周期
-#define Ke                              (21.6)//(Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
+#define Ke                              (Pole_Pairs * KeVpp * KeT / 207.84)     ///< (V/KRPM) 反电动势常数
 
 #endif
 /* ----------------------------------------------------------------------------------------------------------------------------
@@ -159,7 +159,7 @@
  * @param (AMP16x)      内部PGA放大16倍
  * @param (xxxxxx)      外部放大模式填写相应倍数
  */
-#define HW_AMPGAIN                      (AMP8x)         ///< 放大倍数设置                       
+#define HW_AMPGAIN                      (AMP16x)         ///< 放大倍数设置                       
 
 /**
  * 参考电压设置
@@ -365,7 +365,7 @@
 
 /* 启动电流 */
 #define ID_Start_CURRENT               I_Value(0.0)     ///< (A) D轴启动电流
-#define IQ_Start_CURRENT               I_Value(15.0)     ///< (A) Q轴启动电流
+#define IQ_Start_CURRENT               I_Value(10.0)     ///< (A) Q轴启动电流
 /* 运行电流 */
 #define ID_RUN_CURRENT                 I_Value(0.0)     ///< (A) D轴运行电流
 #define IQ_RUN_CURRENT                 I_Value(0.0)     ///< (A) Q轴运行电流
@@ -391,10 +391,36 @@
 #define MOTOR_LOOP_RPM                 S_Value(140.0)    ///< (RPM) 启动后电流环切入外部环路转速阈值
 #define SPD_BW                         (5.0)           ///< 速度带宽的滤波值，经典值为5.0-40.0
 /* -----------电流环参数设置值-------------------------------------------------------------- */
-#define DKP                            _Q12(4.585689)        ///< 运行DQ轴电流环KP
-#define DKI                            _Q15(0.057321)       ///< 运行DQ轴电流环KI
-#define QKP                            _Q12(4.208783)        ///< 运行DQ轴电流环KP
-#define QKI                            _Q15(0.057321)       ///< 运行DQ轴电流环KI
+#if   (MOTOR_SELECT == MOTOR_12V_600W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_24V_1200W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_2160W)
+#define DKP                            _Q12(5.997876)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.085459)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(6.333421)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.085459)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_2880W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#elif (MOTOR_SELECT == MOTOR_36V_5000W)
+#define DKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define DKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#define QKP                            _Q12(2.50)        ///< 运行DQ轴电流环KP
+#define QKI                            _Q15(0.21)       ///< 运行DQ轴电流环KI
+#endif
+
+/* ----- 电流环调试：1=固定 Iq、绕开速度环；0=正常速度闭环 ----- */
+#define CURRENT_TUNE_EN                (0)
+#define CURRENT_TUNE_IQ_A              (100.0)                 ///< (A) 固定 Iq 默认值
 /* D轴参数设置 */
 #define DOUTMAX                        _Q15(0.99)        ///< D轴电压最大限幅值，单位：输出占空比
 #define DOUTMIN                        _Q15(-0.9)       ///< D轴电压最小限幅值，单位：输出占空比
@@ -426,7 +452,7 @@
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
-#define MOTOR_SPEED_MAX_RPM            S_Value(1800.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(1750.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
@@ -447,8 +473,8 @@
 #define SKI                            _Q15(0.004)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
-#define SKP                            _Q12(0.6)            ///< 外环KP     
-#define SKI                            _Q15(0.004)           ///< 外环KI
+#define SKP                            _Q12(2.4000)            ///< 外环KP     
+#define SKI                            _Q15(0.060319)           ///< 外环KI
 #define SKD                            _Q12(0.0)            ///< 外环KD
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 #define SKP                            _Q12(0.6)            ///< 外环KP     
@@ -511,7 +537,7 @@
  * @param (Disable)       禁止
  * @param (Enable)        使能
  */
-#define Weak_MagneticEn                (Disable)             // 弱磁功能使能
+#define Weak_MagneticEn                (Enable)             // 弱磁功能使能
 #define AKP                            _Q12(0.05)//1.0    //0.05    //0.1     // 弱磁KP
 #define AKI                            _Q15(0.001)//0.01  //0.001  //0.001        // 弱磁KI
 #define AKD                            _Q12(0.00)            // 弱磁KD
@@ -536,7 +562,7 @@
  * @param (Disable)      禁止
  * @param (Enable)       使能
  */
-#define OverModulation                 (Disable)             ///< 开启过调制UD,UQ会被放大1.15倍，但极限状态可能导致电流畸变                                                           
+#define OverModulation                 (Enable)             ///< 开启过调制UD,UQ会被放大1.15倍，但极限状态可能导致电流畸变                                                           
 
 /**
  * 初始位置检测
