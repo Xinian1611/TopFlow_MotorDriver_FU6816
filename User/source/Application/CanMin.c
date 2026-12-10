@@ -1092,15 +1092,19 @@ static void can_dbg_build(uint8 page)
 
     switch (page)
     {
-    case 1:     /* 0x401：输入电压 / 母线电流 / 相电流 / 故障码 */
+    case 1:     /* 0x401：电压 / 母线电流 / 相电流(A相峰值) / Iq电流 */
+        /* Byte0-1：电压，0.01V */
         EXT_SET_U16(g_dbgDat[0], g_dbgDat[1],
-                    (uint16)AlarmMonitor_GetInputVoltageCv());              /* B0-1 输入电压 0.01V */
+                    (uint16)AlarmMonitor_GetInputVoltageCv());
+        /* Byte2-3：母线电流，0.01A，无偏置 */
         EXT_SET_U16(g_dbgDat[2], g_dbgDat[3],
-                    (uint16)(((int32)mcFocCtrl.mcADCCurrentbus * 100) / I_Value(1.0)));  /* B2-3 母线电流 0.01A */
+                    (uint16)(((int32)mcFocCtrl.mcADCCurrentbus * 100) / I_Value(1.0)));
+        /* Byte4-5：相电流（A 相峰值 FOC__IAMAX），0.01A，+32767 偏置 */
         EXT_SET_I16(g_dbgDat[4], g_dbgDat[5],
-                    (int16)((int32)FOC__IQ * 100 / I_Value(1.0)) + 32767);  /* B4-5 相电流 0.01A，+32767 */
-        EXT_SET_U16(g_dbgDat[6], g_dbgDat[7],
-                    (uint16)g_run_state.fault_code);                        /* B6-7 故障码 0xFF=无 */
+                    (int16)(((int32)FOC__IAMAX * 100) / I_Value(1.0)) + 32767);
+        /* Byte6-7：Iq 电流（FOC__IQ），0.01A，+32767 偏置 */
+        EXT_SET_I16(g_dbgDat[6], g_dbgDat[7],
+                    (int16)(((int32)FOC__IQ * 100) / I_Value(1.0)) + 32767);
         break;
 
     case 2:     /* 0x402：CAN 通信统计（替掉 UD 的位置环页）*/

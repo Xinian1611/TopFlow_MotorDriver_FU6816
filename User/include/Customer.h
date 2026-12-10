@@ -282,8 +282,8 @@
  #define IPMTEST                       (Disable)
 
 /* 正常运行时估算算法的参数设置值  */
-#define OBS_KSLIDE                     _Q15(0.4)//0.85       ///< SMO算法里的滑膜增益值
-#define E_BW                           (750.0)//2500.0          ///< PLL算法里的反电动势滤波值
+#define OBS_KSLIDE                     _Q15(0.85)       ///< SMO算法里的滑膜增益值
+#define E_BW                           (2500.0)          ///< PLL算法里的反电动势滤波值
 
 /* ----------------------------------------------------------------------------------------------------------------------------
                                             4.  预定位参数                                                  
@@ -371,7 +371,7 @@
 #define IQ_RUN_CURRENT                 I_Value(0.0)     ///< (A) Q轴运行电流
 
 /* 启动ATO参数 */
-#define ATO_BW_START                   (1.0)            ///< 观测器带宽的滤波值，经典值为1.0-200.0
+#define ATO_BW_START                   (0.0)            ///< 观测器带宽的滤波值，经典值为1.0-200.0
 #define ATO_BW_RUN1                    (10.0)
 #define ATO_BW_RUN2                    (20.0)
 #define ATO_BW_RUN3                    (30.0)
@@ -452,7 +452,7 @@
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2160W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速
-#define MOTOR_SPEED_MAX_RPM            S_Value(2350.0)       ///< (RPM) 运行最大转速
+#define MOTOR_SPEED_MAX_RPM            S_Value(1750.0)       ///< (RPM) 运行最大转速
 #define MOTOR_SPEED_STOP_RPM           S_Value(100.0)       ///< (RPM) 运行最小转速
 #elif (MOTOR_SELECT == MOTOR_36V_2880W)
 #define MOTOR_SPEED_MIN_RPM            S_Value(200.0)        ///< (RPM) 运行最小转速

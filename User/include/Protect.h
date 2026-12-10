@@ -57,9 +57,9 @@
 
 #elif (MOTOR_SELECT == MOTOR_36V_5000W)
 /* ---- 36V 5000W：SOUTMAX 90A，最高 1800rpm ---- ⚠ 待实测 */
-#define HWOCValue                       (140.0)                      ///< (A) DAC=225
-#define SW_OC_CurrentVal                I_Value(135.0)               ///< (A)
-#define STALL_MAX_SPEED                 S_Value(1900.0)              ///< (RPM)（>1800）
+#define HWOCValue                       (280.0)                      ///< (A) DAC=225
+#define SW_OC_CurrentVal                I_Value(260.0)               ///< (A)
+#define STALL_MAX_SPEED                 S_Value(2200.0)              ///< (RPM)（>1800）
 #define STALL_MIN_SPEED                 S_Value(100.0)               ///< (RPM)
 #define PhaseLossCurrentValue           I_Value(0.6)                 ///< (A)
 #endif
